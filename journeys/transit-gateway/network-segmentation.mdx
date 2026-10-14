@@ -1,0 +1,87 @@
+---
+title: "Network Segmentation with Transit Gateway"
+navTitle: "Network segmentation"
+description: "Use multiple transit gateway route tables to isolate environments. Learn how association and propagation keep production, development and shared services apart."
+summary: "How multiple route tables turn one transit gateway into isolated segments, letting shared services reach everyone while production and development stay apart."
+order: 4
+sources:
+  - title: "How AWS Transit Gateway works"
+    url: https://docs.aws.amazon.com/vpc/latest/tgw/how-transit-gateways-work.html
+  - title: "What is AWS Transit Gateway for Amazon VPC?"
+    url: https://docs.aws.amazon.com/vpc/latest/tgw/what-is-transit-gateway.html
+lastVerified: 2026-10-14
+---
+
+Connecting everything to one hub could mean *everything can reach everything* — which is rarely
+what you want. A transit gateway's real power is that the same hub can keep networks **apart** just
+as easily as it connects them, using **more than one route table**. This is called network
+segmentation, and it falls straight out of the association and propagation rules from the previous
+step.
+
+## The idea: a route table per segment
+
+Recall two rules from <StepLink service="transit-gateway" step="route-tables-and-routing">route
+tables and routing</StepLink>:
+
+- An attachment looks up outbound traffic in the **one** route table it's **associated** with.
+- A route table only knows how to reach the attachments whose routes are **propagated** into it.
+
+Put those together and segmentation is simple: give each environment its own route table, and only
+propagate into it the routes it's allowed to reach. If a production route table never learns the
+development VPC's routes, production simply has no way to send traffic there — the isolation is
+structural, not a firewall rule you can forget.
+
+## A worked example: production, development and shared services
+
+A common pattern has three segments: **production**, **development**, and a **shared services** VPC
+(DNS, directory, logging) that both environments need. The goal: production and development must
+*not* reach each other, but *both* reach shared services.
+
+<Figure
+  caption="Two route tables isolate production from development, while both reach shared services"
+  description="A transit gateway in the centre has two route tables. The production route table is associated with the production VPC and has routes to the production VPC and to the shared-services VPC, but not to development. The development route table is associated with the development VPC and has routes to the development VPC and to the shared-services VPC, but not to production. The shared-services VPC propagates its routes into both route tables, so both environments can reach it, while production and development have no routes to each other and therefore cannot communicate."
+>
+  <Diagram width={700} height={300} label="A transit gateway with a production route table and a development route table, each reaching shared services but not each other">
+    <ServiceNode x={8} y={20} width={150} height={52} label="Production VPC" tone="indigo" />
+    <ServiceNode x={8} y={228} width={150} height={52} label="Development VPC" tone="violet" />
+    <ServiceNode x={540} y={124} width={152} height={56} label="Shared services VPC" tone="teal" />
+    <ServiceNode x={250} y={16} width={210} height={60} label="Prod route table" sublabel="→ prod, → shared" tone="slate" />
+    <ServiceNode x={250} y={224} width={210} height={60} label="Dev route table" sublabel="→ dev, → shared" tone="slate" />
+    <ServiceNode x={300} y={128} width={110} height={48} label="Transit Gateway" tone="amber" />
+    <Arrow from={[158, 46]} to={[250, 46]} />
+    <Arrow from={[158, 254]} to={[250, 254]} />
+    <Arrow from={[460, 46]} to={[540, 140]} label="shared" />
+    <Arrow from={[460, 254]} to={[540, 164]} label="shared" />
+  </Diagram>
+</Figure>
+
+Here's how association and propagation produce that:
+
+- The production VPC is **associated** with the production route table; the development VPC with
+  the development route table.
+- The shared-services VPC **propagates** its routes into **both** route tables, so each environment
+  can reach it.
+- Neither environment's route table receives the other's routes, so production and development have
+  no path to one another through the hub.
+
+<Callout type="misconception">
+Segmentation on a transit gateway is done with **routing**, not by adding more transit gateways.
+One transit gateway with several route tables keeps segments apart; you don't need a separate hub
+per environment. Security groups and network ACLs still apply inside each VPC — route-table
+isolation decides what's *reachable* at all.
+</Callout>
+
+<Callout type="tip">
+A quick way to reason about reachability: *A can reach B only if A's associated route table has a
+route to B's attachment.* If that route was never propagated and you didn't add it statically, the
+traffic has nowhere to go.
+</Callout>
+
+## Key terms
+
+<KeyTerms>
+  <Term name="Network segmentation">Keeping groups of networks isolated from each other while still connected to the same transit gateway, by giving each segment its own route table.</Term>
+  <Term name="Segment">A group of attachments that share a route table and are meant to reach the same set of destinations, e.g. a production environment.</Term>
+  <Term name="Shared services VPC">A VPC of common services (DNS, directory, logging) whose routes are propagated into several route tables so multiple segments can reach it.</Term>
+  <Term name="Default route table">The route table a transit gateway creates automatically; new attachments associate with and propagate into it unless you configure otherwise.</Term>
+</KeyTerms>

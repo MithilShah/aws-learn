@@ -1,0 +1,105 @@
+---
+title: "Transit Gateway Route Tables and Routing"
+navTitle: "Route tables & routing"
+description: "How a transit gateway decides where to send a packet: route tables, association and propagation, static vs propagated routes, and blackhole routes."
+summary: "How association and propagation fill a transit gateway route table, how a packet is forwarded, and the static-over-propagated priority rule."
+order: 3
+sources:
+  - title: "How AWS Transit Gateway works"
+    url: https://docs.aws.amazon.com/vpc/latest/tgw/how-transit-gateways-work.html
+  - title: "What is AWS Transit Gateway for Amazon VPC?"
+    url: https://docs.aws.amazon.com/vpc/latest/tgw/what-is-transit-gateway.html
+lastVerified: 2026-10-14
+---
+
+A transit gateway forwards traffic the way a router does: it reads the destination IP address of a
+packet and looks it up in a **route table** to decide the next hop. Each route points at a transit
+gateway attachment. Understanding how routes get *into* that table — and which one wins when two
+match — is the heart of operating a transit gateway.
+
+## Two jobs: association and propagation
+
+Every attachment relates to a route table in two separate ways, and keeping them apart is the key
+to the whole model:
+
+- **Association** decides *which route table an attachment uses to look up outbound traffic*. Each
+  attachment is associated with **exactly one** route table. A route table, in turn, can have zero
+  to many attachments associated with it.
+- **Propagation** decides *whose routes get written into a route table*. When an attachment's
+  routes are propagated into a route table, that table learns how to reach that network. One
+  attachment can propagate its routes into one or more route tables.
+
+A transit gateway comes with a **default route table**. By default, new attachments are both
+associated with it and propagate into it — so, out of the box, everything can reach everything.
+Later steps change that on purpose.
+
+<Callout type="note">
+A VPC and a VPN behave differently about getting routes *to* the hub. For a VPC attachment the
+VPC's CIDR blocks are **propagated** into the transit gateway route table automatically, but you
+must add a **static route in the VPC's own route table** pointing at the transit gateway to send
+traffic to it. For a VPN or Direct Connect attachment, routes are exchanged dynamically with your
+on-premises router over BGP.
+</Callout>
+
+## Following a packet through the hub
+
+Here's what happens when an instance in one VPC sends a packet to another VPC through the hub.
+Step through it:
+
+<Figure
+  caption="A packet from VPC A to VPC B, routed by the transit gateway"
+  description="VPC A on the left sends a packet toward 10.1.0.0/16. The packet reaches the transit gateway in the middle, which holds a route table. The route table has an entry for 10.1.0.0/16 pointing at the VPC B attachment. The transit gateway forwards the packet out of that attachment to VPC B on the right. The walkthrough has four stages: the VPC route table sends it to the hub, the hub receives it on VPC A's attachment, the hub looks up the destination in its route table, and the hub forwards it to VPC B."
+>
+  <Stepper
+    label="How a packet crosses the hub"
+    stages={[
+      { title: 'Leaves VPC A.', text: "A static route in VPC A's route table sends traffic for 10.1.0.0/16 to the transit gateway." },
+      { title: 'Arrives at the hub.', text: "The transit gateway receives the packet on VPC A's attachment." },
+      { title: 'Looks up the route.', text: 'In its associated route table, 10.1.0.0/16 points at the VPC B attachment.' },
+      { title: 'Forwards to VPC B.', text: 'The transit gateway sends the packet out of the VPC B attachment to its destination.' },
+    ]}
+  >
+    <Diagram width={700} height={200} label="A packet travels from VPC A to the transit gateway, is matched against a route table, and is forwarded to VPC B">
+      <ServiceNode x={8} y={72} width={120} height={56} label="VPC A" sublabel="10.0.0.0/16" tone="violet" stage="1 2 3 4" />
+      <ServiceNode x={270} y={16} width={200} height={56} label="Transit Gateway" tone="teal" stage="2 3 4" />
+      <ServiceNode x={250} y={96} width={240} height={88} label="Route table" tone="slate" stage="3 4" />
+      <ServiceNode x={266} y={128} width={208} height={40} label="10.1.0.0/16 → VPC B attachment" tone="amber" stage="3 4" />
+      <ServiceNode x={572} y={72} width={120} height={56} label="VPC B" sublabel="10.1.0.0/16" tone="indigo" stage="4" />
+      <Arrow from={[128, 100]} to={[270, 60]} label="to hub" stage="1" stageFrom={1} />
+      <Arrow from={[490, 148]} to={[572, 108]} label="out" stage="4" stageFrom={4} />
+    </Diagram>
+  </Stepper>
+</Figure>
+
+## Static and propagated routes
+
+Routes land in a transit gateway route table in two ways:
+
+- **Propagated routes** are learned automatically — a VPC's CIDRs, or routes advertised over BGP
+  from a VPN or Direct Connect attachment.
+- **Static routes** are ones you add by hand, pointing a destination at a specific attachment.
+
+When a static route and a propagated route have the **same destination**, the **static route
+wins** — the propagated route is left out of the table until you remove the static one. This
+"static beats propagated" rule is worth memorising, because it's how a hand-written route can
+quietly override something learned dynamically.
+
+<Callout type="tip">
+You can add a **blackhole route**: a route whose target is "drop". Traffic matching a blackhole
+route is discarded at the hub. It's a deliberate way to stop a destination from being reachable
+through the transit gateway, rather than relying on leaving a route out.
+</Callout>
+
+Routing is also what lets you *separate* networks instead of connecting them all. The next step,
+<StepLink service="transit-gateway" step="network-segmentation">network segmentation</StepLink>,
+uses multiple route tables to isolate environments.
+
+## Key terms
+
+<KeyTerms>
+  <Term name="Transit gateway route table">A table of routes that decides the next-hop attachment for a packet based on its destination IP address. A transit gateway has a default route table and can have more.</Term>
+  <Term name="Association">The link that sets which single route table an attachment uses to look up its outbound traffic. Each attachment is associated with exactly one route table.</Term>
+  <Term name="Route propagation">Automatically writing an attachment's routes into a route table, so that table learns how to reach that network.</Term>
+  <Term name="Static route">A route you add by hand, pointing a destination CIDR at a chosen attachment. A static route takes priority over a propagated route for the same destination.</Term>
+  <Term name="Blackhole route">A route whose target drops matching traffic at the transit gateway, deliberately making a destination unreachable.</Term>
+</KeyTerms>

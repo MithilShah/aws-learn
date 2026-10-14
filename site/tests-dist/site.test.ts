@@ -76,7 +76,7 @@ beforeAll(() => {
 });
 
 describe('the build', () => {
-  it('has the hub, both journey overviews, their steps and the 404 page', () => {
+  it('has the hub, every journey overview, their steps and the 404 page', () => {
     const paths = pages.map((p) => p.path).sort();
     expect(paths).toEqual(
       [
@@ -96,6 +96,13 @@ describe('the build', () => {
         '/aws-learn/s3/storage-classes/',
         '/aws-learn/s3/versioning-and-lifecycle/',
         '/aws-learn/s3/what-is-amazon-s3/',
+        '/aws-learn/transit-gateway/',
+        '/aws-learn/transit-gateway/attachments/',
+        '/aws-learn/transit-gateway/network-segmentation/',
+        '/aws-learn/transit-gateway/peering-and-multi-region/',
+        '/aws-learn/transit-gateway/route-tables-and-routing/',
+        '/aws-learn/transit-gateway/transit-gateway-vs-vpc-peering/',
+        '/aws-learn/transit-gateway/what-is-transit-gateway/',
       ].sort(),
     );
   });
@@ -261,9 +268,9 @@ describe('search index', () => {
       (sum, lang) => sum + lang.page_count,
       0,
     );
-    // Two journeys (Config and S3), each an overview plus six steps.
+    // Three journeys (Config, S3 and Transit Gateway), each an overview plus six steps.
     const withBody = pages.filter((p) => p.root.querySelector('[data-pagefind-body]')).length;
-    expect(withBody).toBe(14);
+    expect(withBody).toBe(21);
     expect(indexed).toBe(withBody);
   });
 });

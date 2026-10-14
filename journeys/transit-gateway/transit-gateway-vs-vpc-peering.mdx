@@ -1,0 +1,135 @@
+---
+title: "Transit Gateway vs VPC Peering"
+navTitle: "TGW vs VPC peering"
+description: "When to use AWS Transit Gateway and when VPC peering is enough. Compare the hub-and-spoke hub with direct one-to-one peering, and how they scale."
+summary: "How Transit Gateway and VPC peering differ in topology, scaling, transitive routing and cost, and which to reach for in which situation."
+order: 6
+sources:
+  - title: "What is AWS Transit Gateway for Amazon VPC?"
+    url: https://docs.aws.amazon.com/vpc/latest/tgw/what-is-transit-gateway.html
+  - title: "AWS Transit Gateway FAQs"
+    url: https://aws.amazon.com/transit-gateway/faqs/
+lastVerified: 2026-10-14
+---
+
+The journey opened with the mesh problem that Transit Gateway solves. Now that you've seen
+attachments, routing, segmentation and peering, the natural closing question is: *when is a
+transit gateway worth it, and when is plain VPC peering enough?* Both connect VPCs — the
+difference is **shape**, and the shape decides how each one scales.
+
+- **VPC peering** is a **direct, one-to-one** link between exactly two VPCs. It's simple, and
+  there's no hourly charge for the peering connection itself.
+- **Transit Gateway** is a **hub** every network attaches to once, so any attachment can reach any
+  other through the hub's route tables.
+
+## The decisive difference: transitive routing
+
+The single most important distinction is **transitivity**. VPC peering is **not transitive**: if
+A peers with B and B peers with C, that does **not** let A reach C. You'd need a direct A–C peering
+too. A transit gateway *is* a routing hub, so A, B and C each attach once and can all reach each
+other (subject to the route tables you configure).
+
+<Figure
+  caption="Peering is not transitive; a transit gateway routes between all attachments"
+  description="On the left, three VPCs labelled A, B and C: A is peered with B, and B is peered with C, but there is no link between A and C, so A cannot reach C. On the right, the same three VPCs each attach once to a central transit gateway, which can route traffic between any of them. The left illustrates that peering is not transitive; the right illustrates the hub routing between all attachments."
+>
+  <Diagram width={700} height={210} label="On the left, A peers with B and B peers with C but A cannot reach C; on the right, A, B and C all attach to one transit gateway and can reach each other">
+    <ServiceNode x={16} y={88} width={90} height={44} label="VPC A" tone="violet" />
+    <ServiceNode x={150} y={16} width={90} height={44} label="VPC B" tone="violet" />
+    <ServiceNode x={150} y={160} width={90} height={44} label="VPC C" tone="violet" />
+    <Arrow from={[106, 100]} to={[150, 50]} label="peer" />
+    <Arrow from={[195, 60]} to={[195, 160]} label="peer" />
+    <Arrow from={[106, 120]} to={[150, 182]} label="no path" dashed={true} />
+    <ServiceNode x={470} y={83} width={150} height={54} label="Transit Gateway" tone="teal" />
+    <ServiceNode x={390} y={16} width={80} height={40} label="VPC A" tone="indigo" />
+    <ServiceNode x={624} y={16} width={70} height={40} label="VPC B" tone="indigo" />
+    <ServiceNode x={500} y={162} width={90} height={40} label="VPC C" tone="indigo" />
+    <Arrow from={[470, 95]} to={[440, 56]} />
+    <Arrow from={[620, 95]} to={[650, 56]} />
+    <Arrow from={[545, 137]} to={[545, 162]} />
+  </Diagram>
+</Figure>
+
+## A side-by-side comparison
+
+| | AWS Transit Gateway | VPC peering |
+|---|---|---|
+| **Topology** | Hub-and-spoke: attach each network once | Direct, one-to-one between two VPCs |
+| **Transitive routing** | Yes — the hub routes between all attachments | No — A→B and B→C does not give A→C |
+| **Connections to add an Nth VPC** | One attachment | A peering link to each VPC it must reach |
+| **Also connects** | VPN, Direct Connect, other transit gateways (peering), SD-WAN | VPCs only |
+| **Segmentation** | Multiple route tables isolate environments | Isolation is just which pairs you peer |
+| **Cost shape** | Hourly per attachment + data processed | No hourly charge for the peering connection |
+
+## Which should you reach for?
+
+The tabs below give a rule of thumb for common situations.
+
+<Tabs label="When to use Transit Gateway vs VPC peering">
+  <TabPanel label="Two VPCs, nothing else">
+
+  If you only need two VPCs to talk and don't expect that to grow, **VPC peering** is the simpler,
+  cheaper choice — a single direct connection with no hub to run.
+
+  *Example:* a single application VPC that needs to reach one shared database VPC.
+
+  </TabPanel>
+  <TabPanel label="Many VPCs, any-to-any">
+
+  Once several VPCs must reach each other, peering's pair-by-pair links and lack of transitivity
+  get unwieldy. A **transit gateway** connects each VPC once and routes between them all.
+
+  *Example:* a dozen team VPCs that all need to reach shared services and, often, each other.
+
+  </TabPanel>
+  <TabPanel label="VPCs plus on-premises">
+
+  When the network also includes VPN or Direct Connect links to a data centre, **Transit Gateway**
+  terminates those alongside the VPCs in one hub. VPC peering can't attach a VPN or Direct Connect
+  gateway at all.
+
+  *Example:* several VPCs plus a Site-to-Site VPN back to a corporate network.
+
+  </TabPanel>
+  <TabPanel label="Multiple Regions">
+
+  To connect networks across Regions, use a transit gateway in each Region and **peer** them. VPC
+  peering can span Regions for two VPCs, but it still won't give you a routed, segmentable network.
+
+  *Example:* applications in two Regions that must reach each other and share central services.
+
+  </TabPanel>
+</Tabs>
+
+<Callout type="misconception">
+Transit Gateway doesn't make VPC peering obsolete. For a single pair of VPCs with no plans to grow,
+peering is simpler and avoids the hourly attachment charge. The moment you need *many* networks to
+interconnect, transitive routing, segmentation, or on-premises and cross-Region links, the hub
+earns its place.
+</Callout>
+
+## Where to go next
+
+That completes the journey. You've seen what AWS Transit Gateway is and the mesh problem it solves,
+the attachment types that plug networks in, how route tables and association and propagation steer
+traffic, how multiple route tables segment a network, how peering extends it across Regions, and
+how it compares with VPC peering.
+
+Good next steps, straight from the AWS documentation:
+
+- Revisit how a packet is matched in a route table, from
+  <StepLink service="transit-gateway" step="route-tables-and-routing">route tables and routing</StepLink>,
+  and sketch the route tables for your own VPCs.
+- Plan which environments should be isolated using the pattern from
+  <StepLink service="transit-gateway" step="network-segmentation">network segmentation</StepLink>.
+- Work out whether a design needs peering by mapping the Regions involved, from
+  <StepLink service="transit-gateway" step="peering-and-multi-region">peering and multi-Region</StepLink>.
+
+## Key terms
+
+<KeyTerms>
+  <Term name="Transitive routing">Routing where traffic can pass through an intermediate network to reach a third. A transit gateway provides it; VPC peering does not.</Term>
+  <Term name="Hub-and-spoke">A topology where every network attaches once to a central hub. Transit Gateway uses it; VPC peering is point-to-point instead.</Term>
+  <Term name="VPC peering">A direct one-to-one connection between two VPCs, with no hub and no hourly connection charge, but no transitive routing.</Term>
+  <Term name="Attachment charge">The hourly cost of each attachment on a transit gateway, charged in addition to the data processed through the hub.</Term>
+</KeyTerms>

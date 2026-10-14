@@ -1,0 +1,88 @@
+---
+title: "Transit Gateway Peering and Multi-Region Networks"
+navTitle: "Peering & multi-Region"
+description: "A transit gateway is Regional. Learn how inter-Region peering connects transit gateways in different Regions, and why peering needs static routes."
+summary: "How peering joins Regional transit gateways into a global network, how traffic between Regions is encrypted, and why peered routes must be static."
+order: 5
+sources:
+  - title: "What is AWS Transit Gateway for Amazon VPC?"
+    url: https://docs.aws.amazon.com/vpc/latest/tgw/what-is-transit-gateway.html
+  - title: "How AWS Transit Gateway works"
+    url: https://docs.aws.amazon.com/vpc/latest/tgw/how-transit-gateways-work.html
+lastVerified: 2026-10-14
+---
+
+A transit gateway is **Regional** — it connects networks within a single AWS Region. Real networks
+often span Regions: an application in Oregon that needs a database in Ireland, or teams building in
+different parts of the world. **Transit gateway peering** joins Regional hubs together so traffic
+can flow between them, turning several Regional transit gateways into one global network.
+
+## Peering connects two transit gateways
+
+You create a **peering attachment** on your transit gateway and point it at a **peer transit
+gateway** — which can be in another Region. Inter-Region peering runs over the AWS global
+infrastructure, and all traffic between AWS data centres is **automatically encrypted at the
+physical layer**, so you don't configure a VPN for the cross-Region hop.
+
+<Figure
+  caption="Two Regional transit gateways joined by a peering attachment"
+  description="On the left, a Region labelled eu-west-1 contains a transit gateway with two VPCs attached. On the right, a Region labelled us-west-2 contains another transit gateway with two VPCs attached. A single peering attachment connects the two transit gateways across the middle. Traffic from a VPC on one side can reach a VPC on the other by routing through its local transit gateway, across the peering attachment, and out of the remote transit gateway."
+>
+  <Diagram width={700} height={240} label="A transit gateway in eu-west-1 peered with a transit gateway in us-west-2, each with two VPCs attached">
+    <ServiceNode x={8} y={8} width={320} height={224} label="Region eu-west-1" tone="slate" />
+    <ServiceNode x={372} y={8} width={320} height={224} label="Region us-west-2" tone="slate" />
+    <ServiceNode x={120} y={92} width={150} height={56} label="Transit Gateway" tone="teal" />
+    <ServiceNode x={430} y={92} width={150} height={56} label="Transit Gateway" tone="teal" />
+    <ServiceNode x={28} y={36} width={90} height={40} label="VPC" tone="violet" />
+    <ServiceNode x={28} y={164} width={90} height={40} label="VPC" tone="violet" />
+    <ServiceNode x={582} y={36} width={90} height={40} label="VPC" tone="indigo" />
+    <ServiceNode x={582} y={164} width={90} height={40} label="VPC" tone="indigo" />
+    <Arrow from={[118, 56]} to={[150, 92]} />
+    <Arrow from={[118, 184]} to={[150, 148]} />
+    <Arrow from={[582, 56]} to={[550, 92]} />
+    <Arrow from={[582, 184]} to={[550, 148]} />
+    <Arrow from={[270, 120]} to={[430, 120]} label="peering" />
+  </Diagram>
+</Figure>
+
+## Peered routes are static
+
+There's an important difference from attachments inside one Region. With a VPC or VPN attachment,
+routes can be learned automatically through propagation or BGP. **Peering attachments don't
+propagate routes dynamically.** To send traffic to the peer, you create a **static route** in your
+transit gateway route table whose destination is the remote network and whose target is the peering
+attachment. Traffic that reaches the peer transit gateway is then routed on to its own VPC and VPN
+attachments.
+
+<Callout type="note">
+This is the "static beats propagated" world from
+<StepLink service="transit-gateway" step="route-tables-and-routing">route tables and routing</StepLink>
+taken to its logical end: for peering there's *nothing* to propagate across the link, so a static
+route pointing at the peering attachment is the only way the local hub learns the remote CIDRs.
+</Callout>
+
+## MTU across the peering link
+
+Peering attachments carry a large maximum packet size. A transit gateway supports an **MTU of 8500
+bytes** for traffic between VPCs, Direct Connect, Transit Gateway Connect and peering attachments —
+including inter-Region peering. (VPN connections are limited to an MTU of 1500 bytes.) The large
+MTU means cross-Region VPC-to-VPC traffic isn't forced down to VPN-sized packets.
+
+<Callout type="tip">
+Think of peering as *routing between hubs*. Inside a Region, attachments plug networks into one
+hub; peering plugs **hubs into each other**. Each hub still owns its own route tables and
+segments — you're extending reach across Regions, not merging the two transit gateways into one.
+</Callout>
+
+The last step pulls the whole journey together by comparing Transit Gateway with the VPC peering
+it so often replaces:
+<StepLink service="transit-gateway" step="transit-gateway-vs-vpc-peering">Transit Gateway vs VPC peering</StepLink>.
+
+## Key terms
+
+<KeyTerms>
+  <Term name="Transit gateway peering">A connection between two transit gateways, including ones in different Regions, that lets traffic route from one hub to the other.</Term>
+  <Term name="Peering attachment">The attachment on a transit gateway that represents a peering connection to a peer transit gateway. Its routes are static, not propagated.</Term>
+  <Term name="Inter-Region peering">Peering between transit gateways in different AWS Regions, carried over the AWS global infrastructure and encrypted at the physical layer.</Term>
+  <Term name="MTU">Maximum transmission unit — the largest packet size a connection carries. A transit gateway supports 8500 bytes between VPCs, Direct Connect, Connect and peering attachments, and 1500 bytes over VPN.</Term>
+</KeyTerms>

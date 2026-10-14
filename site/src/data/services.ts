@@ -13,4 +13,5 @@ export interface Service {
 export const SERVICES: readonly Service[] = [
   { id: 'config', name: 'AWS Config' },
   { id: 's3', name: 'Amazon S3' },
+  { id: 'transit-gateway', name: 'AWS Transit Gateway' },
 ];
