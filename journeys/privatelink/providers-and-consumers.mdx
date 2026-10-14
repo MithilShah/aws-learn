@@ -1,0 +1,97 @@
+---
+title: "AWS PrivateLink Providers and Consumers"
+navTitle: "Providers & consumers"
+description: "The two roles in AWS PrivateLink: a provider exposes an endpoint service behind a Network Load Balancer, and a consumer connects to it with a VPC endpoint."
+summary: "The provider and consumer roles, endpoint services behind a Network Load Balancer, and how a provider grants permission and accepts each connection request."
+order: 2
+sources:
+  - title: "AWS PrivateLink concepts"
+    url: https://docs.aws.amazon.com/vpc/latest/privatelink/concepts.html
+  - title: "Share your services through AWS PrivateLink"
+    url: https://docs.aws.amazon.com/vpc/latest/privatelink/privatelink-share-your-services.html
+lastVerified: 2026-10-14
+---
+
+Every PrivateLink connection has two sides. The **provider** owns the service and exposes it; the
+**consumer** reaches it from their own VPC. Keeping these two roles straight makes the rest of the
+journey — endpoint types, DNS, security — read as details of the same simple picture.
+
+## The provider side: an endpoint service
+
+A **service provider** is the owner of a service. Providers include AWS itself, AWS Partners, and
+other AWS accounts, and they can run the service on AWS resources like EC2 instances or even on
+on-premises servers. To make a service available through PrivateLink in a Region, the provider
+creates an **endpoint service**.
+
+When creating an endpoint service, the provider **must specify a load balancer** as the front end.
+For a service shared with other customers this is a **Network Load Balancer** (NLB): it receives
+requests from consumers and routes them to the targets that host the service. For high
+availability, AWS recommends making the service available in **at least two Availability Zones**.
+
+Crucially, an endpoint service is **not available to anyone by default**. The provider must **add
+permissions** that allow specific AWS principals (accounts or roles) to connect. Each endpoint
+service is identified by a **service name**, which the provider shares with the consumers who are
+allowed to use it.
+
+## The consumer side: a VPC endpoint
+
+A **consumer** is the user of a service or resource. To connect, the consumer creates a **VPC
+endpoint** in their own VPC and points it at the provider's service name. From then on, resources
+in the consumer's VPC reach the service through that endpoint, over private IPs.
+
+<Figure
+  caption="A consumer's VPC endpoint connects through a Network Load Balancer to the provider's service"
+  description="On the left, a consumer VPC contains an EC2 instance that sends traffic to an interface VPC endpoint. An arrow labelled AWS network crosses to the right, into a provider VPC, where it reaches a Network Load Balancer. The load balancer sends traffic to two service targets. The diagram shows the consumer side on the left and the provider side on the right, joined by the PrivateLink connection."
+>
+  <Diagram width={700} height={210} label="A consumer VPC with an EC2 instance and a VPC endpoint on the left, connected across the AWS network to a provider VPC with a Network Load Balancer and two service targets on the right">
+    <ServiceNode x={16} y={82} width={110} height={46} label="EC2" sublabel="Consumer VPC" tone="violet" />
+    <ServiceNode x={160} y={78} width={130} height={54} label="VPC endpoint" tone="teal" />
+    <ServiceNode x={410} y={78} width={150} height={54} label="Network Load Balancer" tone="indigo" />
+    <ServiceNode x={600} y={16} width={94} height={44} label="Service" sublabel="Target" tone="green" />
+    <ServiceNode x={600} y={150} width={94} height={44} label="Service" sublabel="Target" tone="green" />
+    <Arrow from={[126, 105]} to={[160, 105]} />
+    <Arrow from={[290, 105]} to={[410, 105]} label="AWS network" />
+    <Arrow from={[560, 95]} to={[600, 52]} />
+    <Arrow from={[560, 115]} to={[600, 158]} />
+  </Diagram>
+</Figure>
+
+## The handshake: permission, then acceptance
+
+Access is a two-part handshake, and it's worth seeing both parts:
+
+1. **Permission.** The provider grants specific AWS principals permission to connect to the
+   endpoint service. Without this, a consumer can't even request a connection.
+2. **Acceptance.** The consumer creates the VPC endpoint, which sends a **connection request** to
+   the endpoint service. The provider can **accept or reject** it. If requests are accepted
+   (manually or automatically), the endpoint becomes usable once it reaches the **Available**
+   state.
+
+<Callout type="note">
+A connection request moves through states. If the provider accepts manually, a new request starts
+as **PendingAcceptance**; once accepted it becomes **Pending**, then **Available** for use. A
+provider can also **reject** a request — or revoke a connection that was already available.
+</Callout>
+
+The same provider/consumer shape underlies resources and service networks too. A **resource
+provider** shares a resource (such as a database) through **AWS Resource Access Manager (AWS RAM)**,
+and a consumer reaches it with the matching kind of endpoint. The next step,
+<StepLink service="privatelink" step="vpc-endpoint-types">VPC endpoint types</StepLink>, sorts out
+which endpoint connects to which.
+
+<Callout type="tip">
+Keep the roles anchored on one phrase each: a **provider** *exposes an endpoint service behind a
+load balancer and grants permission*; a **consumer** *creates a VPC endpoint and connects*. Almost
+everything else in PrivateLink is a detail of one of those two jobs.
+</Callout>
+
+## Key terms
+
+<KeyTerms>
+  <Term name="Service provider">The owner of a service, who creates an endpoint service to make it available through PrivateLink in a Region.</Term>
+  <Term name="Consumer">The user of a service or resource, who creates a VPC endpoint to connect to it from their VPC or from on-premises.</Term>
+  <Term name="Endpoint service">The object a provider creates to expose a service. It requires a load balancer and is not available to consumers until the provider grants permission.</Term>
+  <Term name="Network Load Balancer">The front end a provider specifies for a shared endpoint service. It receives consumer requests and routes them to the service's targets.</Term>
+  <Term name="Service name">The identifier of an endpoint service. A consumer specifies this name when creating a VPC endpoint; providers share it with permitted consumers.</Term>
+  <Term name="Connection request">The request a consumer's VPC endpoint sends to an endpoint service. The provider accepts or rejects it before the endpoint becomes available.</Term>
+</KeyTerms>

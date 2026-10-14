@@ -1,0 +1,101 @@
+---
+title: "What Is AWS PrivateLink? A Beginner's Guide"
+navTitle: "What is PrivateLink?"
+description: "AWS PrivateLink connects your VPC to services using private IPs, with no internet gateway, NAT, public IP or VPN, and traffic that stays on the AWS network."
+summary: "The public-internet path PrivateLink replaces, the idea of reaching a service by private IP as if it were in your VPC, and that traffic stays on the AWS network."
+order: 1
+sources:
+  - title: "What is AWS PrivateLink?"
+    url: https://docs.aws.amazon.com/vpc/latest/privatelink/what-is-privatelink.html
+  - title: "AWS PrivateLink concepts"
+    url: https://docs.aws.amazon.com/vpc/latest/privatelink/concepts.html
+lastVerified: 2026-10-14
+---
+
+AWS PrivateLink is a way to connect the clients in your virtual private cloud (VPC) to services and
+resources using **private IP addresses**, as if those services were hosted directly in your VPC.
+The AWS documentation describes it as letting you reach a service *privately* — without an internet
+gateway, a NAT device, a public IP address, a Direct Connect connection or a Site-to-Site VPN. The
+traffic **stays within the AWS network** and does **not traverse the public internet**.
+
+Before PrivateLink, reaching many services meant sending traffic *out* of the private subnet, and
+seeing *why* that's worth avoiding is the whole point of this first step.
+
+## The problem: a path out to the public internet
+
+Say an EC2 instance in a **private subnet** needs to call an AWS service or an API run by another
+team. By default a private subnet has no route to the internet, so you add one: an **internet
+gateway** with public IPs, or a **NAT device** so instances can reach out without being reachable
+back. Either way the request leaves your VPC, travels over the **public internet** to the service's
+public endpoint, and comes back. It works, but it means managing that egress path and exposing the
+traffic to the public internet.
+
+<Figure
+  caption="Reaching a service over the public internet (left) versus privately through a VPC endpoint (right)"
+  description="On the left, an EC2 instance in a private subnet sends traffic to a NAT device, then to an internet gateway, then out across the public internet to a service's public endpoint. On the right, the same EC2 instance sends traffic to a VPC endpoint inside its own VPC, which connects over the AWS network directly to the service. The right path has no NAT, no internet gateway and no public internet."
+>
+  <Diagram width={700} height={240} label="A public-internet path through NAT and an internet gateway, compared with a private path through a VPC endpoint that stays on the AWS network">
+    <ServiceNode x={16} y={16} width={110} height={46} label="EC2" sublabel="Private subnet" tone="violet" />
+    <ServiceNode x={16} y={92} width={110} height={44} label="NAT device" tone="orange" />
+    <ServiceNode x={16} y={168} width={110} height={44} label="Internet gateway" tone="orange" />
+    <ServiceNode x={210} y={168} width={110} height={44} label="Public internet" tone="red" />
+    <ServiceNode x={210} y={16} width={110} height={46} label="Service" sublabel="Public endpoint" tone="slate" />
+    <Arrow from={[71, 62]} to={[71, 92]} />
+    <Arrow from={[71, 136]} to={[71, 168]} />
+    <Arrow from={[126, 190]} to={[210, 190]} />
+    <Arrow from={[265, 168]} to={[265, 62]} label="internet" />
+    <ServiceNode x={470} y={16} width={110} height={46} label="EC2" sublabel="Private subnet" tone="indigo" />
+    <ServiceNode x={470} y={120} width={130} height={50} label="VPC endpoint" tone="teal" />
+    <ServiceNode x={624} y={120} width={70} height={50} label="Service" tone="green" />
+    <Arrow from={[525, 62]} to={[525, 120]} label="private IP" />
+    <Arrow from={[600, 145]} to={[624, 145]} label="AWS network" />
+  </Diagram>
+</Figure>
+
+The private path on the right is PrivateLink's core idea. The instance talks to a **VPC endpoint**
+that lives inside its own VPC, using a private IP, and that endpoint carries the request to the
+service across the AWS network — no NAT, no internet gateway, no trip over the public internet.
+
+## What you can reach
+
+PrivateLink isn't only for AWS's own services. The same mechanism lets you privately reach:
+
+- **AWS services** such as Amazon S3, Amazon EC2 APIs or AWS Config.
+- A service **hosted by another AWS account** — someone else's application, published as an
+  endpoint service.
+- An **AWS Partner service** offered through AWS Marketplace.
+- A **resource** such as a database, or a **network segment**, shared with you from another VPC.
+
+The next step, <StepLink service="privatelink" step="providers-and-consumers">providers and
+consumers</StepLink>, looks at the two roles that make this work.
+
+<Callout type="misconception">
+PrivateLink doesn't make a service "public inside your VPC" for free. The owner (the **provider**)
+must choose to expose it and grant your account permission, and you (the **consumer**) must create
+a VPC endpoint to reach it. It's a private, permissioned connection between two parties — not a
+backdoor that opens every service automatically.
+</Callout>
+
+## Why "private" matters
+
+Keeping the traffic on the AWS network with private IPs is the whole value. You don't have to run
+or secure an internet egress path for the service call, the service never needs a public IP from
+your side, and you control exactly which services and resources your VPC can reach. Two words carry
+most of the service: *endpoint service* (how a provider exposes something) and *VPC endpoint* (how
+a consumer connects to it). The next steps take them in turn.
+
+<Callout type="tip">
+If you remember one sentence from this step, make it this: *PrivateLink lets your VPC reach a
+service by private IP over the AWS network, instead of routing out to its public endpoint over the
+internet.*
+</Callout>
+
+## Key terms
+
+<KeyTerms>
+  <Term name="AWS PrivateLink">A technology that privately connects your VPC to services and resources using private IP addresses, keeping traffic on the AWS network.</Term>
+  <Term name="VPC endpoint">The object a consumer creates inside their VPC to connect privately to a service, resource or service network.</Term>
+  <Term name="Endpoint service">A service that a provider exposes through PrivateLink so that consumers can reach it from their own VPCs.</Term>
+  <Term name="Private subnet">A subnet with no direct route to the internet. PrivateLink lets resources here reach a service without adding NAT or an internet gateway.</Term>
+  <Term name="NAT device">A network address translation device that lets private instances make outbound internet connections. PrivateLink avoids needing one to reach a service.</Term>
+</KeyTerms>

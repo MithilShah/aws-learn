@@ -1,0 +1,112 @@
+---
+title: "AWS PrivateLink Security and Endpoint Policies"
+navTitle: "Security & policies"
+description: "How AWS PrivateLink access is controlled: security groups on the endpoint network interfaces, and endpoint policies that limit which principals use an endpoint."
+summary: "The two controls guarding an interface endpoint — security groups on the endpoint interfaces and an endpoint policy — and that the default policy allows full access."
+order: 5
+sources:
+  - title: "Control access to VPC endpoints using endpoint policies"
+    url: https://docs.aws.amazon.com/vpc/latest/privatelink/vpc-endpoints-access.html
+  - title: "Access an AWS service using an interface VPC endpoint"
+    url: https://docs.aws.amazon.com/vpc/latest/privatelink/create-interface-endpoint.html
+lastVerified: 2026-10-14
+---
+
+An interface endpoint is a door into a service from your VPC, so it's worth knowing what guards it.
+There are two controls, and they work at different layers: a **security group** decides what
+*network traffic* can reach the endpoint, and an **endpoint policy** decides what *principals and
+actions* are allowed through it. This step takes them in turn.
+
+## Two gates on the endpoint
+
+<Figure
+  caption="A security group filters network traffic to the endpoint; an endpoint policy limits principals and actions through it"
+  description="An application box on the left sends traffic toward an endpoint network interface on the right. Between them are two labelled gates in sequence: first a security group, which filters network traffic such as allowing inbound HTTPS, then an endpoint policy, which limits which principals and actions are allowed. Only traffic that passes both gates reaches the service."
+>
+  <Diagram width={700} height={150} label="An application passing through a security group gate and then an endpoint policy gate to reach the endpoint network interface and the service">
+    <ServiceNode x={12} y={50} width={120} height={50} label="Application" tone="violet" />
+    <Arrow from={[132, 75]} to={[196, 75]} />
+    <ServiceNode x={196} y={50} width={130} height={50} label="Security group" sublabel="traffic" tone="orange" />
+    <Arrow from={[326, 75]} to={[388, 75]} />
+    <ServiceNode x={388} y={50} width={130} height={50} label="Endpoint policy" sublabel="principals" tone="amber" />
+    <Arrow from={[518, 75]} to={[580, 75]} />
+    <ServiceNode x={580} y={50} width={108} height={50} label="Endpoint" sublabel="to service" tone="teal" />
+  </Diagram>
+</Figure>
+
+## Security groups: control the traffic
+
+Each endpoint network interface sits in a subnet, and like other network interfaces it is governed
+by a **security group**. When you create the endpoint you attach one (by default, the VPC's default
+security group). The security group must **allow the expected traffic** from the resources in your
+VPC — for example, to let the AWS CLI send HTTPS requests to the service, the group must allow
+inbound HTTPS. If your subnets also use a **network ACL**, that must permit traffic between your
+resources and the endpoint network interfaces too.
+
+## Endpoint policies: control who and what
+
+An **endpoint policy** is an **IAM resource-based policy** you attach to the VPC endpoint. It
+determines **which principals can use the endpoint** to access the service, and which actions and
+resources they can reach through it. A few facts shape how you use it:
+
+- The **default endpoint policy allows full access** — any principal, any action, any resource.
+- An endpoint policy **does not override** identity-based or resource-based policies. For example,
+  reaching Amazon S3 through an interface endpoint still obeys the relevant **S3 bucket policies**.
+- **Not all AWS services** support endpoint policies. If a service doesn't, full access to the
+  endpoint is allowed for that service.
+- A policy is JSON in the IAM policy language, must contain a `Principal` element, and can be up to
+  **20,480 characters**.
+
+<Tabs label="The access layers for a PrivateLink interface endpoint">
+  <TabPanel label="Security group">
+
+  Operates at the **network layer** on the endpoint network interface. It decides which traffic
+  (protocols and ports, such as inbound HTTPS) can reach the endpoint from your VPC resources. If
+  the traffic isn't allowed here, it never gets to the policy check.
+
+  </TabPanel>
+  <TabPanel label="Endpoint policy">
+
+  Operates at the **IAM layer** on the endpoint itself. It decides which **principals** can use the
+  endpoint and which actions and resources they can reach. The default allows everything; you
+  tighten it to restrict access.
+
+  </TabPanel>
+  <TabPanel label="The service's own policies">
+
+  Still apply on top. Identity-based policies and the service's own resource policies (like an S3
+  bucket policy) are **not** replaced by the endpoint policy — all of them must allow the request.
+
+  </TabPanel>
+</Tabs>
+
+## And the provider's side
+
+Remember the handshake from <StepLink service="privatelink" step="providers-and-consumers">providers
+and consumers</StepLink>: the provider also controls access by granting permission to specific
+principals and by **accepting or rejecting** each connection request. So access to a shared service
+is guarded from both ends — the provider decides who may connect at all, and the consumer's security
+group and endpoint policy decide what gets through on their side.
+
+<Callout type="misconception">
+A VPC endpoint is **not** open to the world just because its default policy allows full access.
+That default governs *principals and actions through the endpoint* — the endpoint is still only
+reachable privately from inside your VPC, and its security group still has to allow the traffic.
+Tighten the endpoint policy to limit *which* of your principals can use it.
+</Callout>
+
+<Callout type="tip">
+Separate the two questions in your head: *can the packet reach the endpoint?* is the **security
+group**; *is this caller allowed to do this through the endpoint?* is the **endpoint policy**. And
+the service's own IAM and resource policies always apply as well.
+</Callout>
+
+## Key terms
+
+<KeyTerms>
+  <Term name="Security group">A stateful virtual firewall on the endpoint network interfaces that controls which network traffic from your VPC resources can reach the endpoint.</Term>
+  <Term name="Endpoint policy">An IAM resource-based policy attached to a VPC endpoint that controls which principals can use it and which actions and resources they can reach.</Term>
+  <Term name="Default endpoint policy">The policy applied when you don't attach one. It grants full access — all principals, all actions, all resources — through the endpoint.</Term>
+  <Term name="Resource-based policy">A policy attached to a resource (here, the endpoint) rather than to an identity. It names a Principal and sits alongside identity-based policies.</Term>
+  <Term name="Network ACL">An optional subnet-level filter. If your subnets use one, it must also allow traffic between your resources and the endpoint network interfaces.</Term>
+</KeyTerms>

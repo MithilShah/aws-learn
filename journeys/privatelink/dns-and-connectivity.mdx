@@ -1,0 +1,107 @@
+---
+title: "AWS PrivateLink DNS and Connectivity"
+navTitle: "DNS & connectivity"
+description: "How a request reaches an AWS PrivateLink interface endpoint: endpoint network interfaces with private IPs, private DNS, and split-horizon DNS with Route 53."
+summary: "Endpoint network interfaces and their private IPs, private DNS so existing names keep working, and split-horizon DNS that resolves a public name to private IPs."
+order: 4
+sources:
+  - title: "AWS PrivateLink concepts"
+    url: https://docs.aws.amazon.com/vpc/latest/privatelink/concepts.html
+  - title: "Access an AWS service using an interface VPC endpoint"
+    url: https://docs.aws.amazon.com/vpc/latest/privatelink/create-interface-endpoint.html
+lastVerified: 2026-10-14
+---
+
+You've seen that a consumer creates an interface endpoint to reach a service. But how does a plain
+application request — say an HTTPS call to a service's normal hostname — actually end up at that
+endpoint instead of out on the internet? The answer is **DNS plus a network interface in your
+subnet**, and this step follows a request through both.
+
+## Endpoint network interfaces
+
+For each **subnet** you select when creating an interface endpoint, AWS creates an **endpoint
+network interface** in that subnet and assigns it a **private IP address** from the subnet's range.
+This interface is the actual entry point for traffic to the service. It's a *requester-managed*
+interface: you can see it in your account, but AWS manages it — you don't configure it directly.
+
+Because there's one interface per subnet, you place endpoints across **Availability Zones** (one
+subnet per zone), and resources reach the service through the interface in their own VPC. AWS
+recommends the provider make the service available in **at least two zones** for resilience.
+
+## How a request finds the endpoint
+
+Follow a single request from an application in the consumer VPC to the service behind the
+provider's load balancer.
+
+<Figure
+  caption="A request resolves a DNS name to the endpoint's private IP, reaches the endpoint network interface, and is carried to the service"
+  description="Four boxes in a row joined by arrows. First, an application makes a request to a service hostname. Second, DNS resolves that name to the private IP of an endpoint network interface. Third, the request reaches the endpoint network interface in the consumer's subnet. Fourth, PrivateLink carries the request across the AWS network to the Network Load Balancer and the service. Each stage highlights the part it describes."
+>
+  <Stepper
+    label="How a request reaches a PrivateLink service"
+    stages={[
+      { title: 'The app makes a request.', text: 'An application in the VPC calls the service by its DNS hostname.' },
+      { title: 'DNS resolves to a private IP.', text: 'The name resolves to the private IP of an endpoint network interface.' },
+      { title: 'It reaches the endpoint interface.', text: 'The request arrives at the endpoint network interface in the subnet.' },
+      { title: 'PrivateLink carries it to the service.', text: 'The request crosses the AWS network to the load balancer and the service.' },
+    ]}
+  >
+    <Diagram width={700} height={150} label="An application, then DNS, then the endpoint network interface, then the service behind a load balancer, joined by arrows">
+      <ServiceNode x={12} y={48} width={120} height={52} label="Application" sublabel="Consumer VPC" tone="violet" stage="1" />
+      <Arrow from={[132, 74]} to={[196, 74]} label="hostname" stage="2" />
+      <ServiceNode x={196} y={48} width={110} height={52} label="DNS" sublabel="private IP" tone="amber" stage="2" />
+      <Arrow from={[306, 74]} to={[372, 74]} stage="3" />
+      <ServiceNode x={372} y={48} width={130} height={52} label="Endpoint ENI" sublabel="in subnet" tone="teal" stage="3" />
+      <Arrow from={[502, 74]} to={[568, 74]} label="AWS network" stageFrom={4} dashed />
+      <ServiceNode x={568} y={48} width={120} height={52} label="Service" sublabel="behind NLB" tone="green" stageFrom={4} />
+    </Diagram>
+  </Stepper>
+</Figure>
+
+The pivotal stage is the second one: DNS resolves the service's name to the **private IP of the
+endpoint network interface** rather than a public address. Everything after that stays inside the
+AWS network.
+
+## Private DNS: keep the existing name
+
+You could call the endpoint by its generated endpoint-specific DNS name, but you usually don't want
+to change your applications. **Private DNS** solves this: a provider can associate a **private DNS
+name** with the endpoint service so consumers keep using the service's **existing hostname**. When
+a consumer enables private DNS for their interface endpoint, requests to that familiar name resolve
+to the endpoint's private IPs — no application change needed. For AWS services, AWS recommends
+keeping private DNS enabled so that calls made through an SDK (which use the public service name)
+resolve to your endpoint.
+
+## Split-horizon DNS
+
+A related trick is **split-horizon DNS**, configured with **Amazon Route 53**. The same domain name
+can serve both a public website and a PrivateLink endpoint service: DNS requests for the hostname
+**from inside the consumer VPC** resolve to the **private IPs** of the endpoint network interfaces,
+while requests **from outside** the VPC continue to resolve to the **public** endpoints. One name,
+two answers depending on where you ask from.
+
+<Callout type="misconception">
+A PrivateLink interface endpoint does **not** answer `ping`. Interface endpoints don't respond to
+ICMP, so a failed ping doesn't mean the endpoint is broken. To test reachability, use a tool like
+`nc` or `nmap` against the port your service actually uses.
+</Callout>
+
+With DNS steering requests to a private interface, the next question is who's allowed through it.
+The next step, <StepLink service="privatelink" step="security-and-endpoint-policies">security and
+endpoint policies</StepLink>, covers the two controls that guard the endpoint.
+
+<Callout type="tip">
+Think of it as two layers working together: **DNS** decides *which IP* a name resolves to (the
+private endpoint interface), and the **endpoint network interface** is *where the traffic actually
+enters*. Private DNS just means you don't have to touch your application to benefit.
+</Callout>
+
+## Key terms
+
+<KeyTerms>
+  <Term name="Endpoint network interface">A requester-managed network interface AWS places in each subnet you choose, with a private IP that is the entry point for traffic to the service.</Term>
+  <Term name="Private DNS">A DNS name a provider associates with an endpoint service so consumers can keep using the service's existing hostname, which then resolves to private IPs.</Term>
+  <Term name="Split-horizon DNS">A Route 53 setup where one hostname resolves to the endpoint's private IPs from inside the VPC and to the public endpoint from outside.</Term>
+  <Term name="Availability Zone">An isolated location within a Region. You create one endpoint network interface per zone; AWS recommends at least two for resilience.</Term>
+  <Term name="Requester-managed interface">A network interface that appears in your account but is managed by AWS; you can view it but can't configure it yourself.</Term>
+</KeyTerms>

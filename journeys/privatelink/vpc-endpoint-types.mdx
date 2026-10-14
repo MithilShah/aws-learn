@@ -1,0 +1,97 @@
+---
+title: "AWS PrivateLink VPC Endpoint Types"
+navTitle: "VPC endpoint types"
+description: "The VPC endpoint types in AWS PrivateLink: interface, Gateway Load Balancer, resource and service network, and why gateway endpoints for S3 and DynamoDB differ."
+summary: "The PrivateLink VPC endpoint types — interface, Gateway Load Balancer, resource and service network — and how gateway endpoints for S3 and DynamoDB are different."
+order: 3
+sources:
+  - title: "AWS PrivateLink concepts"
+    url: https://docs.aws.amazon.com/vpc/latest/privatelink/concepts.html
+  - title: "Access an AWS service using an interface VPC endpoint"
+    url: https://docs.aws.amazon.com/vpc/latest/privatelink/create-interface-endpoint.html
+lastVerified: 2026-10-14
+---
+
+A consumer connects by creating a **VPC endpoint**, but there's more than one kind. The type you
+create depends on *what* you're reaching — an endpoint service, a fleet of appliances, a single
+resource or a whole service network. This step sorts them out, then flags the one endpoint type
+that looks similar but doesn't use PrivateLink at all.
+
+## The PrivateLink endpoint types
+
+<Tabs label="AWS PrivateLink VPC endpoint types">
+  <TabPanel label="Interface">
+
+  An **interface endpoint** sends **TCP or UDP** traffic to an endpoint service. Traffic destined
+  for the service is resolved using **DNS**. This is the type you create to reach most AWS
+  services and most services shared by other accounts, and it's the one the rest of this journey
+  focuses on.
+
+  </TabPanel>
+  <TabPanel label="Gateway Load Balancer">
+
+  A **Gateway Load Balancer endpoint** sends traffic to a fleet of **virtual appliances** (such as
+  firewalls or inspection tools) using private IP addresses. You route traffic to it using **route
+  tables**, and the Gateway Load Balancer distributes traffic across the appliances and scales
+  with demand.
+
+  </TabPanel>
+  <TabPanel label="Resource">
+
+  A **resource endpoint** reaches a single **resource** shared with you from another VPC — for
+  example a database, an EC2 instance, an application endpoint, a domain-name target or an IP
+  address. A resource endpoint doesn't require a load balancer and lets you access the resource
+  directly.
+
+  </TabPanel>
+  <TabPanel label="Service network">
+
+  A **service-network endpoint** reaches a **service network** you created or that was shared with
+  you. A single service-network endpoint can privately access **multiple** resources and services
+  that are associated with that service network. (There is also a **tunnel** endpoint, which
+  tunnels into a shared network segment using GENEVE.)
+
+  </TabPanel>
+</Tabs>
+
+## The one that isn't PrivateLink: gateway endpoints
+
+There's a separate endpoint type called a **Gateway endpoint**, and it's easy to confuse with the
+list above because of the name. A gateway endpoint sends traffic to **Amazon S3 or DynamoDB** —
+and only those two services. Importantly, **gateway endpoints do not use AWS PrivateLink**. Instead
+of placing a network interface in your subnet, a gateway endpoint adds a route to your VPC **route
+table** that targets the service.
+
+<Callout type="misconception">
+"Gateway Load Balancer endpoint" and "Gateway endpoint" are **not** the same thing. A **Gateway
+Load Balancer endpoint** *is* a PrivateLink endpoint, for sending traffic to appliances. A plain
+**Gateway endpoint** is a different mechanism for **S3 and DynamoDB only**, and it does **not** use
+PrivateLink. The final step compares the interface and gateway flavours directly.
+</Callout>
+
+## How the common case looks
+
+For the everyday case — an interface endpoint to an AWS service — the moving parts are small. You
+pick the service name, choose the **subnets** (one per Availability Zone) where the endpoint should
+live, choose an IP address type, and attach a **security group**. AWS then places a network
+interface in each subnet you chose. The next step,
+<StepLink service="privatelink" step="dns-and-connectivity">DNS and connectivity</StepLink>, shows
+how a request actually finds that interface, and
+<StepLink service="privatelink" step="security-and-endpoint-policies">security and endpoint
+policies</StepLink> covers the security group and the endpoint policy.
+
+<Callout type="tip">
+When in doubt, you almost certainly want an **interface endpoint**. The others are for specific
+jobs: Gateway Load Balancer for appliance fleets, resource and service-network endpoints for shared
+resources, and the non-PrivateLink gateway endpoint purely for S3 and DynamoDB.
+</Callout>
+
+## Key terms
+
+<KeyTerms>
+  <Term name="Interface endpoint">A VPC endpoint that sends TCP or UDP traffic to an endpoint service, resolved by DNS. The most common PrivateLink endpoint type.</Term>
+  <Term name="Gateway Load Balancer endpoint">A PrivateLink endpoint that sends traffic to a fleet of virtual appliances by private IP, routed using route tables.</Term>
+  <Term name="Resource endpoint">A VPC endpoint that privately reaches a single shared resource — such as a database or IP address — without a load balancer.</Term>
+  <Term name="Service-network endpoint">A VPC endpoint that reaches a service network, giving private access to the multiple services and resources associated with it.</Term>
+  <Term name="Gateway endpoint">A separate endpoint type for Amazon S3 and DynamoDB that adds a route-table entry and does not use AWS PrivateLink.</Term>
+</KeyTerms>
