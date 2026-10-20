@@ -1,0 +1,102 @@
+---
+title: "Amazon VPC Route Tables and Routing"
+navTitle: "Route tables"
+description: "A route table is the traffic controller for your VPC. Learn how routes pair a destination with a target, and how the main and custom route tables work."
+summary: "How a route table steers traffic by matching a destination to a target, the local route every table has, and the main versus custom route tables."
+order: 3
+sources:
+  - title: "Route tables for your VPC"
+    url: https://docs.aws.amazon.com/vpc/latest/userguide/VPC_Route_Tables.html
+  - title: "Connect to the internet using an internet gateway"
+    url: https://docs.aws.amazon.com/vpc/latest/userguide/VPC_Internet_Gateway.html
+lastVerified: 2026-10-20
+---
+
+In the last step a subnet became "public" or "private" purely because of how its traffic is routed.
+That routing lives in a **route table**. The AWS documentation calls a route table the **traffic
+controller** for your VPC: a set of rules, called **routes**, that determine where network traffic
+from a subnet (or a gateway) is directed.
+
+## A route is a destination plus a target
+
+Every route has two parts:
+
+- a **destination** — a range of IP addresses, written as a CIDR block (or a prefix list), and
+- a **target** — *where* to send traffic headed for that destination: an internet gateway, a NAT
+  gateway, a VPC peering connection, a VPN connection, and so on.
+
+AWS matches each packet by its **destination IP address** and sends it to the matching route's
+target. The most specific matching route wins.
+
+<Figure
+  caption="A route table matches a packet's destination to a target; here, local traffic stays in the VPC and everything else goes to the internet gateway"
+  description="On the left, a subnet box. An arrow leads from it to a route table drawn as a two-row table. The first row reads destination 10.0.0.0/16, target local. The second row reads destination 0.0.0.0/0, target internet gateway. Two arrows leave the route table: one labelled local loops back into the VPC, and one labelled 0.0.0.0/0 points to an internet gateway box, which points out to the internet. The diagram shows the route table deciding where traffic goes based on its destination."
+>
+  <Diagram width={700} height={240} label="A subnet points to a route table with two routes: 10.0.0.0/16 to local and 0.0.0.0/0 to an internet gateway, which connects out to the internet">
+    <ServiceNode x={16} y={92} width={120} height={56} label="Subnet" tone="teal" />
+    <ServiceNode x={180} y={40} width={250} height={56} label="10.0.0.0/16" sublabel="target: local" tone="slate" />
+    <ServiceNode x={180} y={120} width={250} height={56} label="0.0.0.0/0" sublabel="target: internet gateway" tone="slate" />
+    <Arrow from={[136, 120]} to={[180, 68]} />
+    <Arrow from={[136, 120]} to={[180, 148]} />
+    <ServiceNode x={480} y={40} width={110} height={56} label="VPC" sublabel="local" tone="indigo" />
+    <ServiceNode x={480} y={120} width={110} height={56} label="Internet gateway" tone="orange" />
+    <ServiceNode x={624} y={120} width={60} height={56} label="Internet" tone="red" />
+    <Arrow from={[430, 68]} to={[480, 68]} label="local" />
+    <Arrow from={[430, 148]} to={[480, 148]} label="0.0.0.0/0" />
+    <Arrow from={[590, 148]} to={[624, 148]} />
+  </Diagram>
+</Figure>
+
+## Every table has a local route
+
+When you create a VPC, it automatically gets a route for the VPC's own address range with the
+target **local**. This local route is what lets every subnet in the VPC reach every other subnet
+with no configuration — it can't be removed. A public subnet simply *adds* a route sending
+`0.0.0.0/0` (everything else) to an internet gateway, as in the diagram above. Remove that second
+route and the subnet is private again.
+
+## The main route table and custom route tables
+
+<Tabs label="Main route table versus custom route tables">
+  <TabPanel label="Main route table">
+
+  AWS creates a **main route table** together with the VPC. **Every subnet is automatically
+  associated with the main route table** unless you say otherwise, so a brand-new subnet inherits
+  whatever routing the main table defines. You can edit the main table and you can change which
+  table a subnet uses.
+
+  </TabPanel>
+  <TabPanel label="Custom route tables">
+
+  You can create **additional (custom) route tables** for more granular control. The usual pattern
+  is one route table for your **public** subnets (with a route to the internet gateway) and a
+  separate one for your **private** subnets (without it). You then associate each subnet with the
+  table that gives it the behaviour you want.
+
+  </TabPanel>
+</Tabs>
+
+<Callout type="note">
+A subnet is associated with **exactly one** route table at a time, but one route table can be
+shared by **many** subnets. That's how a single "public" route table can make every public subnet
+in the VPC behave the same way.
+</Callout>
+
+<Callout type="tip">
+When a subnet "can't reach" something, the route table is the first place to look: is there a route
+whose **destination** covers the address you're trying to reach, and does its **target** make
+sense? Routing decides reachability before any security rule is even consulted.
+</Callout>
+
+The next step, <StepLink service="vpc" step="internet-and-nat-gateways">internet and NAT
+gateways</StepLink>, looks at the two targets that connect a VPC to the outside world.
+
+## Key terms
+
+<KeyTerms>
+  <Term name="Route table">A set of routes that acts as the traffic controller for a subnet or gateway, deciding where traffic is directed.</Term>
+  <Term name="Route">A single rule pairing a destination (a CIDR block or prefix list) with a target that traffic for that destination is sent to.</Term>
+  <Term name="Target">Where a route sends matching traffic — for example an internet gateway, NAT gateway, VPC peering connection or VPN connection.</Term>
+  <Term name="Local route">The built-in route for the VPC's own address range, target local, that lets all subnets in the VPC reach each other.</Term>
+  <Term name="Main route table">The route table created with the VPC that every subnet uses by default until you associate it with a custom table.</Term>
+</KeyTerms>

@@ -15,4 +15,5 @@ export const SERVICES: readonly Service[] = [
   { id: 's3', name: 'Amazon S3' },
   { id: 'transit-gateway', name: 'AWS Transit Gateway' },
   { id: 'privatelink', name: 'AWS PrivateLink' },
+  { id: 'vpc', name: 'Amazon VPC' },
 ];

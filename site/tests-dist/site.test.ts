@@ -110,6 +110,13 @@ describe('the build', () => {
         '/aws-learn/privatelink/security-and-endpoint-policies/',
         '/aws-learn/privatelink/vpc-endpoint-types/',
         '/aws-learn/privatelink/what-is-privatelink/',
+        '/aws-learn/vpc/',
+        '/aws-learn/vpc/what-is-amazon-vpc/',
+        '/aws-learn/vpc/subnets-and-availability-zones/',
+        '/aws-learn/vpc/route-tables-and-routing/',
+        '/aws-learn/vpc/internet-and-nat-gateways/',
+        '/aws-learn/vpc/security-groups-and-nacls/',
+        '/aws-learn/vpc/connecting-vpcs/',
       ].sort(),
     );
   });
@@ -275,9 +282,9 @@ describe('search index', () => {
       (sum, lang) => sum + lang.page_count,
       0,
     );
-    // Four journeys (Config, S3, Transit Gateway and PrivateLink), each an overview plus six steps.
+    // Five journeys (Config, S3, Transit Gateway, PrivateLink and VPC), each an overview plus six steps.
     const withBody = pages.filter((p) => p.root.querySelector('[data-pagefind-body]')).length;
-    expect(withBody).toBe(28);
+    expect(withBody).toBe(35);
     expect(indexed).toBe(withBody);
   });
 });

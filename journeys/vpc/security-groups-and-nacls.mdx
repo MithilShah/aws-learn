@@ -1,0 +1,91 @@
+---
+title: "Amazon VPC Security Groups and Network ACLs"
+navTitle: "Security groups and NACLs"
+description: "Security groups are stateful firewalls on your resources; network ACLs are stateless rules at the subnet edge. Learn how the two layers differ and combine."
+summary: "The two VPC traffic-control layers — stateful security groups on resources and stateless network ACLs at the subnet edge — and how they differ."
+order: 5
+sources:
+  - title: "Control traffic to your AWS resources using security groups"
+    url: https://docs.aws.amazon.com/vpc/latest/userguide/security-groups.html
+  - title: "Control traffic to subnets using network ACLs"
+    url: https://docs.aws.amazon.com/vpc/latest/userguide/vpc-network-acls.html
+lastVerified: 2026-10-20
+---
+
+Routing decides where traffic *can* go. Security decides what's actually *allowed*. A VPC gives you
+two independent layers for that: **security groups**, which sit on your resources, and **network
+ACLs**, which sit at the edge of each subnet. They look similar at first, but one key difference —
+stateful versus stateless — changes how you write rules for each.
+
+<Figure
+  caption="Two layers guard traffic: a network ACL at the subnet boundary and a security group on the resource itself"
+  description="A box labelled subnet has a gate on its left edge labelled network ACL, subnet level, stateless. Inside the subnet is an EC2 instance wrapped by a gate labelled security group, instance level, stateful. An arrow of incoming traffic passes first through the network ACL at the subnet edge, then through the security group, before reaching the instance. The diagram shows the network ACL guarding the whole subnet and the security group guarding the individual resource."
+>
+  <Diagram width={700} height={220} label="Incoming traffic passes first through a stateless network ACL at the subnet boundary, then through a stateful security group on the EC2 instance, before reaching the instance">
+    <ServiceNode x={40} y={40} width={110} height={56} label="Traffic" tone="slate" />
+    <ServiceNode x={200} y={24} width={460} height={170} label="Subnet" tone="teal" />
+    <ServiceNode x={200} y={80} width={130} height={58} label="Network ACL" sublabel="stateless" tone="amber" />
+    <ServiceNode x={380} y={70} width={160} height={80} label="Security group" sublabel="stateful" tone="orange" />
+    <ServiceNode x={410} y={96} width={100} height={40} label="EC2" tone="violet" />
+    <Arrow from={[150, 68]} to={[200, 100]} label="in" />
+    <Arrow from={[330, 108]} to={[380, 110]} />
+  </Diagram>
+</Figure>
+
+## Security groups: stateful, on the resource
+
+A **security group** acts as a virtual firewall for a resource such as an EC2 instance (technically
+for its network interface). You add rules that **allow** inbound and outbound traffic — there are no
+deny rules; anything not explicitly allowed is simply not permitted.
+
+The defining property is that security groups are **stateful**. The AWS documentation puts it
+plainly: if a security group **allows inbound traffic to an instance, the responses are
+automatically allowed**, regardless of the outbound rules. You describe the connections you want to
+permit, and the return traffic just works — you don't write a mirror-image rule for the replies.
+
+## Network ACLs: stateless, on the subnet
+
+A **network ACL** (NACL) allows or denies traffic at the **subnet** level. Every subnet is
+associated with exactly one network ACL; if you don't choose one, it uses the VPC's default. NACL
+rules are **numbered**, evaluated from the lowest number up, and the **first match wins** — and
+unlike security groups, a NACL rule can **deny** as well as allow.
+
+The catch is that network ACLs are **stateless**: information about previous traffic is not
+remembered. If you allow inbound traffic with one rule, the **responses are not automatically
+allowed** — you must add an outbound rule to permit the return traffic too. Forgetting the return
+direction is the classic NACL mistake.
+
+## Side by side
+
+| | Security group | Network ACL |
+|---|---|---|
+| **Applies to** | A resource (its network interface) | A whole subnet |
+| **State** | Stateful — responses auto-allowed | Stateless — allow both directions yourself |
+| **Rule actions** | Allow only | Allow **or** deny |
+| **Evaluation** | All rules; allowed if any permits it | By rule number, lowest first, first match wins |
+| **Typical use** | Your everyday traffic control | An optional extra layer at the subnet edge |
+
+<Callout type="misconception">
+Stateful versus stateless is the trap. Because **security groups** are stateful, allowing a request
+inbound is enough — the reply is covered. Because **network ACLs** are stateless, allowing the
+request is only half the job; you must also allow the response in the other direction, or the
+connection appears to hang.
+</Callout>
+
+<Callout type="tip">
+AWS guidance: in most cases **security groups alone meet your needs**. Reach for network ACLs when
+you want an *additional* layer at the subnet boundary — for example a broad deny rule for an entire
+subnet. Start with security groups; add a NACL only when you have a reason.
+</Callout>
+
+The final step, <StepLink service="vpc" step="connecting-vpcs">connecting VPCs</StepLink>, leaves a
+single VPC behind and looks at how to join VPCs together.
+
+## Key terms
+
+<KeyTerms>
+  <Term name="Security group">A stateful virtual firewall on a resource's network interface, with allow-only rules; responses to allowed traffic are permitted automatically.</Term>
+  <Term name="Stateful">Behaviour where return traffic for an allowed connection is permitted automatically. Security groups are stateful.</Term>
+  <Term name="Network ACL">A stateless, allow-or-deny rule set at the subnet level, evaluated by rule number with the first match winning.</Term>
+  <Term name="Stateless">Behaviour where return traffic is not tracked, so you must allow both directions explicitly. Network ACLs are stateless.</Term>
+</KeyTerms>

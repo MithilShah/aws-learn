@@ -1,0 +1,96 @@
+---
+title: "Amazon VPC Internet Gateway and NAT Gateway"
+navTitle: "Internet and NAT gateways"
+description: "An internet gateway gives a public subnet two-way internet access; a NAT gateway lets a private subnet reach out without being reachable back in."
+summary: "How an internet gateway connects a public subnet both ways, and how a NAT device gives a private subnet outbound-only internet access."
+order: 4
+sources:
+  - title: "Connect to the internet using an internet gateway"
+    url: https://docs.aws.amazon.com/vpc/latest/userguide/VPC_Internet_Gateway.html
+  - title: "Subnets for your VPC"
+    url: https://docs.aws.amazon.com/vpc/latest/userguide/configure-subnets.html
+lastVerified: 2026-10-20
+---
+
+Routing decides *where* traffic goes; the **gateways** are the targets that actually carry it
+between your VPC and the internet. Two matter most at the start: the **internet gateway** for public
+subnets, and a **NAT device** for private subnets. They solve different problems, and mixing them
+up is one of the most common VPC mistakes.
+
+## The internet gateway: two-way access for public subnets
+
+An **internet gateway** is a VPC component that allows communication between your VPC and the
+internet. The AWS documentation describes it as **horizontally scaled, redundant, and highly
+available** — it doesn't become a bottleneck or a single point of failure, and you don't size it.
+It does two jobs:
+
+- it **provides a target in your route tables** for internet-bound traffic, and
+- it performs **one-to-one NAT** for IPv4, translating a resource's private address to its public
+  (or Elastic) IP address on the way out and back.
+
+Crucially, a subnet is a *public* subnet **precisely because** its route table has a route to the
+internet gateway (typically `0.0.0.0/0`). With that route, resources that have a public IP can both
+**reach** the internet and **be reached** from it. Without it, the same subnet is private.
+
+## The NAT gateway: outbound-only access for private subnets
+
+Private subnets have **no route to the internet gateway**, so by default their resources can't
+reach the internet at all. But a database or an application server often still needs to *initiate*
+outbound connections — to download updates or call an external API — without ever being reachable
+*from* the internet. That's what a **NAT device** (commonly a **NAT gateway**) provides: resources
+in a private subnet can start outbound connections through it, while the internet cannot start a
+connection back in.
+
+<Figure
+  caption="A public subnet reaches the internet both ways through an internet gateway; a private subnet reaches out only, through a NAT gateway"
+  description="A VPC box contains two subnets. The top public subnet holds an EC2 instance connected to an internet gateway at the VPC edge, with a double-headed arrow to the internet showing two-way traffic. The bottom private subnet holds an EC2 instance connected to a NAT gateway that sits in the public subnet, which in turn connects through the internet gateway to the internet with a single-headed outbound arrow. The diagram contrasts two-way public access with outbound-only private access."
+>
+  <Diagram width={700} height={260} label="A public subnet EC2 instance reaches the internet two-ways via an internet gateway, while a private subnet EC2 instance reaches the internet outbound-only via a NAT gateway that itself uses the internet gateway">
+    <ServiceNode x={16} y={16} width={470} height={228} label="VPC" tone="indigo" />
+    <ServiceNode x={40} y={52} width={430} height={80} label="Public subnet" tone="teal" />
+    <ServiceNode x={40} y={148} width={430} height={80} label="Private subnet" tone="violet" />
+    <ServiceNode x={64} y={74} width={110} height={40} label="EC2" tone="slate" />
+    <ServiceNode x={320} y={70} width={130} height={48} label="NAT gateway" tone="orange" />
+    <ServiceNode x={64} y={170} width={110} height={40} label="EC2" tone="slate" />
+    <ServiceNode x={16} y={16} width={120} height={26} label="Internet gateway" tone="amber" />
+    <ServiceNode x={560} y={100} width={110} height={60} label="Internet" tone="red" />
+    <Arrow from={[174, 94]} to={[560, 120]} label="two-way" />
+    <Arrow from={[174, 190]} to={[320, 110]} label="outbound" />
+    <Arrow from={[450, 94]} to={[560, 140]} label="outbound" />
+  </Diagram>
+</Figure>
+
+<Callout type="misconception">
+A **NAT gateway** is not a cheaper internet gateway, and the two aren't interchangeable. The
+internet gateway enables **two-way** access for public subnets; a NAT gateway enables **outbound-
+only** access for private subnets and *itself* lives in a public subnet and uses the internet
+gateway to actually reach the internet. You often use **both** in the same VPC.
+</Callout>
+
+<Callout type="note">
+There's **no charge for the internet gateway** itself (you pay for the data transfer of instances
+that use it). A **NAT gateway**, by contrast, is one of the VPC components that **does** carry an
+hourly charge plus a per-gigabyte data-processing charge — worth knowing when you decide how many
+to run.
+</Callout>
+
+## Putting it together
+
+The typical internet-facing design now reads cleanly: public subnets route `0.0.0.0/0` to the
+**internet gateway** and hold the things that must face the internet; private subnets route
+`0.0.0.0/0` to a **NAT gateway** (sitting in a public subnet) so their resources can reach out but
+stay unreachable from outside. Every bit of that is just the routing from the previous step pointed
+at the right gateway.
+
+The next step, <StepLink service="vpc" step="security-groups-and-nacls">security groups and network
+ACLs</StepLink>, adds the layer that decides *what* traffic is allowed, once routing has decided
+where it can go.
+
+## Key terms
+
+<KeyTerms>
+  <Term name="Internet gateway">A horizontally scaled, highly available VPC component that provides two-way internet access for public subnets and performs one-to-one NAT for IPv4.</Term>
+  <Term name="NAT device">A device, such as a NAT gateway, that lets resources in a private subnet make outbound internet connections while blocking inbound connections from the internet.</Term>
+  <Term name="NAT gateway">A managed NAT device you place in a public subnet to give private-subnet resources outbound-only internet access. It carries hourly and data-processing charges.</Term>
+  <Term name="Elastic IP address">A static public IPv4 address you can associate with a resource so it keeps the same address across stops and starts.</Term>
+</KeyTerms>
