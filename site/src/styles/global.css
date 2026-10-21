@@ -206,7 +206,9 @@ body {
 /* Marks the end of a step's content; reaching it marks the step done. */
 .read-sentinel { height: 1px; }
 
-/* Hub: one card per service journey */
+/* Hub: service journeys grouped into category sections */
+.journey-section { margin-top: 32px; }
+.prose .journey-section h2 { margin-bottom: 4px; }
 .prose ul.journey-cards { list-style: none; padding: 0; margin: 16px 0 0; display: grid; gap: 16px; }
 .journey-card { border: 1px solid var(--border); border-radius: 14px; padding: 18px 20px; }
 .prose .journey-card h3 { margin: 0 0 4px; }

@@ -1,8 +1,8 @@
 ---
-// /aws/ — hub page listing every service journey. Task 11 writes the
-// final copy.
+// /aws/ — hub page listing every service journey, grouped by category.
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { HUB_DESCRIPTION, HUB_TITLE, SECTION_NAME } from '../data/site';
+import { CATEGORIES, type ServiceCategory } from '../data/services';
 import { getJourneys } from '../lib/content';
 import { overviewPath } from '../lib/journey';
 import { itemList } from '../lib/seo';
@@ -10,6 +10,13 @@ import { absUrl, withBase } from '../lib/urls';
 
 const journeys = await getJourneys();
 const jsonLd = [itemList(journeys.map(({ overview, service }) => ({ name: overview.data.title, url: absUrl(overviewPath(service.id)) })))];
+
+// Group journeys under their category, preserving registry order within each,
+// and keep only the categories that actually have journeys, in CATEGORIES order.
+const sections = CATEGORIES.map((category: ServiceCategory) => ({
+  category,
+  journeys: journeys.filter((j) => j.service.category === category),
+})).filter((section) => section.journeys.length > 0);
 ---
 <BaseLayout title={HUB_TITLE} description={HUB_DESCRIPTION} ogType="website" jsonLd={jsonLd}>
   <article class="prose">
@@ -18,15 +25,19 @@ const jsonLd = [itemList(journeys.map(({ overview, service }) => ({ name: overvi
       Step-by-step, beginner-friendly guides to AWS services. Each journey explains one service
       with interactive diagrams, and every fact is checked against the official AWS documentation.
     </p>
-    <h2>Journeys</h2>
-    <ul class="journey-cards">
-      {journeys.map(({ service, overview, steps }) => (
-        <li class="journey-card">
-          <h3><a href={withBase(overviewPath(service.id))}>{service.name}</a></h3>
-          <p>{overview.data.summary}</p>
-          <p class="journey-meta">Beginner · {steps.length} {steps.length === 1 ? 'step' : 'steps'}</p>
-        </li>
-      ))}
-    </ul>
+    {sections.map((section) => (
+      <section class="journey-section">
+        <h2>{section.category}</h2>
+        <ul class="journey-cards">
+          {section.journeys.map(({ service, overview, steps }) => (
+            <li class="journey-card">
+              <h3><a href={withBase(overviewPath(service.id))}>{service.name}</a></h3>
+              <p>{overview.data.summary}</p>
+              <p class="journey-meta">Beginner · {steps.length} {steps.length === 1 ? 'step' : 'steps'}</p>
+            </li>
+          ))}
+        </ul>
+      </section>
+    ))}
   </article>
 </BaseLayout>

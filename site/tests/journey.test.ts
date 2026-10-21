@@ -11,8 +11,8 @@ import {
 } from '../src/lib/journey';
 
 const SERVICES: Service[] = [
-  { id: 'config', name: 'AWS Config' },
-  { id: 's3', name: 'Amazon S3' },
+  { id: 'config', name: 'AWS Config', category: 'Governance' },
+  { id: 's3', name: 'Amazon S3', category: 'Storage' },
 ];
 
 function entry(id: string, navTitle: string, order?: number): JourneyEntryLike {
