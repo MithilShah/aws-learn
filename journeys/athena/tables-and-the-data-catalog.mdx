@@ -1,0 +1,108 @@
+---
+title: "Athena Tables and the AWS Glue Data Catalog"
+navTitle: "Tables & Data Catalog"
+description: "In Athena a table is metadata — a schema plus an S3 location — stored in the AWS Glue Data Catalog. Learn how schema-on-read and EXTERNAL tables work."
+summary: "Why an Athena table is metadata pointing at files in S3, how the Glue Data Catalog stores it, and what EXTERNAL tables mean."
+order: 3
+sources:
+  - title: "Create tables in Athena"
+    url: https://docs.aws.amazon.com/athena/latest/ug/creating-tables.html
+  - title: "What is Amazon Athena?"
+    url: https://docs.aws.amazon.com/athena/latest/ug/what-is.html
+lastVerified: 2026-10-20
+---
+
+In the last step you saw Athena plan a query by looking up a *table definition* to find the data
+in S3. This step is about that definition: what an Athena table actually is, and why it's not what
+"table" means in a traditional database.
+
+The example is a table called `access_logs` describing CSV files in
+`s3://amzn-s3-demo-logs/access-logs/`.
+
+## A table is a description, not a container
+
+In a traditional relational database, creating a table and loading data are two steps, and the
+data ends up stored *inside* the database alongside its schema. Athena works differently. When you
+create a table you are only **describing** two things:
+
+- the **schema** — the column names and types; and
+- the **location** — the place in Amazon S3 where the data files already sit.
+
+The data stays in S3. Athena stores just the description and reads the files at query time. This
+is called **schema on read**: the schema is projected onto your data when you run a query, so
+there's no loading or transforming the data up front.
+
+```sql
+CREATE EXTERNAL TABLE access_logs (
+  request_time string,
+  status      int,
+  url         string
+)
+ROW FORMAT DELIMITED FIELDS TERMINATED BY ','
+LOCATION 's3://amzn-s3-demo-logs/access-logs/';
+```
+
+<Figure
+  caption="A table is metadata — a schema plus an S3 location — held in the Glue Data Catalog, pointing at files that stay in S3"
+  description="On the left, a box labelled AWS Glue Data Catalog contains a box labelled Table: access_logs. Inside it are two parts: a schema listing columns request_time, status and url; and a location, s3://amzn-s3-demo-logs/access-logs/. An arrow labelled points to runs from the location to a box on the right labelled Amazon S3 bucket, which holds the actual data files access-logs/day=.../part-0.csv. The arrow shows the table is only a description that points at the data; the files themselves live in S3, not in the catalog."
+>
+  <Diagram width={700} height={220} label="A table in the Glue Data Catalog holds a schema and an S3 location, pointing at data files that live in Amazon S3">
+    <ServiceNode x={16} y={14} width={320} height={192} label="AWS Glue Data Catalog" sublabel="Metadata store" tone="amber" />
+    <ServiceNode x={40} y={66} width={272} height={60} label="Table: access_logs" sublabel="Schema: request_time, status, url" tone="indigo" />
+    <ServiceNode x={40} y={136} width={272} height={52} label="Location" sublabel="s3://amzn-s3-demo-logs/access-logs/" tone="violet" />
+    <ServiceNode x={452} y={70} width={232} height={92} label="Amazon S3 bucket" sublabel="access-logs/…/part-0.csv (the data)" tone="teal" />
+    <Arrow from={[312, 162]} to={[452, 134]} label="points to" />
+  </Diagram>
+</Figure>
+
+<Callout type="misconception">
+"Creating an Athena table loads my data into Athena" is the misconception to drop. Creating a
+table stores *metadata* — a schema and an S3 location — in the AWS Glue Data Catalog. Your data is
+never copied into Athena; it stays in the S3 files the location points at.
+</Callout>
+
+## The AWS Glue Data Catalog
+
+Athena keeps its table definitions in the **AWS Glue Data Catalog**: a persistent metadata store
+that is shared across your AWS account. That sharing matters. Because the catalog is central, the
+same table you query in Athena can be used by other AWS analytics and ETL services, and a table
+one tool registers is visible to the others. Databases in the catalog are simply a logical
+grouping of tables — a namespace — not a place the data is kept.
+
+## EXTERNAL tables: dropping a table keeps the data
+
+Athena tables are **EXTERNAL** (the Iceberg table type is the exception). The `EXTERNAL` keyword
+in the `CREATE` statement is Athena's way of saying "the data is managed outside me." The
+practical consequence is important and reassuring:
+
+<Callout type="note">
+When you **drop** an Athena table, only the table **metadata** is removed from the Glue Data
+Catalog. The data files in Amazon S3 are left completely untouched. Dropping a table is undoing a
+*description*, not deleting data — you can recreate the table over the same location and query it
+again.
+</Callout>
+
+This is the mirror image of a traditional database, where dropping a table destroys its data. With
+Athena the data's life is governed by S3, not by the table.
+
+## Why this shapes the next step
+
+Because a table just points at files in S3, two things about *those files* decide how much a query
+scans — and therefore how fast and cheap it is:
+
+- how the files are organized under the location (can a query skip most of them?), and
+- what format the files are in (must a query read every column, or only some?).
+
+That's exactly what
+<StepLink service="athena" step="partitioning-and-formats">partitioning and formats</StepLink>
+covers next.
+
+## Key terms
+
+<KeyTerms>
+  <Term name="Table (in Athena)">A description — a schema plus an S3 location — stored in the AWS Glue Data Catalog. It points at data in S3; it does not contain it.</Term>
+  <Term name="Schema on read">Applying a table's schema to the data when a query runs, rather than when the data is written or loaded.</Term>
+  <Term name="AWS Glue Data Catalog">A persistent, account-wide metadata store that holds Athena's table and database definitions and is shared with other AWS analytics services.</Term>
+  <Term name="EXTERNAL table">A table whose data is managed outside Athena. Dropping it removes only the metadata; the data in S3 remains.</Term>
+  <Term name="Database (in the catalog)">A logical namespace that groups related tables. It organizes metadata, not data.</Term>
+</KeyTerms>

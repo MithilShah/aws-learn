@@ -96,6 +96,13 @@ describe('the build', () => {
         '/aws-learn/s3/storage-classes/',
         '/aws-learn/s3/versioning-and-lifecycle/',
         '/aws-learn/s3/what-is-amazon-s3/',
+        '/aws-learn/athena/',
+        '/aws-learn/athena/what-is-amazon-athena/',
+        '/aws-learn/athena/how-athena-queries-s3/',
+        '/aws-learn/athena/tables-and-the-data-catalog/',
+        '/aws-learn/athena/partitioning-and-formats/',
+        '/aws-learn/athena/query-results-and-cost/',
+        '/aws-learn/athena/athena-vs-redshift-vs-emr/',
         '/aws-learn/transit-gateway/',
         '/aws-learn/transit-gateway/attachments/',
         '/aws-learn/transit-gateway/network-segmentation/',
@@ -282,9 +289,9 @@ describe('search index', () => {
       (sum, lang) => sum + lang.page_count,
       0,
     );
-    // Five journeys (Config, S3, Transit Gateway, PrivateLink and VPC), each an overview plus six steps.
+    // Six journeys (Config, S3, Athena, Transit Gateway, PrivateLink and VPC), each an overview plus six steps.
     const withBody = pages.filter((p) => p.root.querySelector('[data-pagefind-body]')).length;
-    expect(withBody).toBe(35);
+    expect(withBody).toBe(42);
     expect(indexed).toBe(withBody);
   });
 });

@@ -1,0 +1,96 @@
+---
+title: "Amazon Athena vs Redshift vs EMR"
+navTitle: "Athena vs Redshift vs EMR"
+description: "Athena queries S3 in place, Redshift is a data warehouse, and EMR runs big-data frameworks like Spark. Learn which AWS analytics service fits your job."
+summary: "How Athena, Amazon Redshift and Amazon EMR differ, and which analytics workload fits each."
+order: 6
+sources:
+  - title: "When should I use Athena?"
+    url: https://docs.aws.amazon.com/athena/latest/ug/when-should-i-use-ate.html
+  - title: "What is Amazon Athena?"
+    url: https://docs.aws.amazon.com/athena/latest/ug/what-is.html
+lastVerified: 2026-10-20
+---
+
+Once you know what Athena is, the next question is usually *when not to use it*. AWS has three
+analytics services that beginners mix up, because they solve different problems: **Amazon Athena**,
+**Amazon Redshift** and **Amazon EMR**. The AWS documentation lays out when each one fits, and the
+quickest way to tell them apart is the kind of job each is built for.
+
+- **Amazon Athena** — *ad-hoc SQL over S3*. Point it at data already in S3 and run interactive
+  queries with no infrastructure to manage. Ideal for one-off and exploratory questions.
+- **Amazon Redshift** — a *data warehouse*. Structured data is loaded into it and organized for
+  fast, repeated analytical queries — the engine behind BI dashboards and regular reporting.
+- **Amazon EMR** — *managed big-data frameworks*. Run custom Apache Spark, Hadoop or Presto
+  workloads, with control over the cluster, for processing that goes beyond SQL.
+
+## The core distinction
+
+Athena, Redshift and EMR sit at three points on a spectrum from "quick and hands-off" to "powerful
+and configurable":
+
+- Athena asks the least of you: no servers, no loading, just SQL over S3. In return it's best at
+  interactive, ad-hoc work rather than heavy repeated workloads.
+- Redshift asks you to load and model your data first, and in return gives consistent,
+  high-performance queries for the reporting you run again and again.
+- EMR asks the most — you run frameworks and manage clusters — and in return handles custom,
+  large-scale processing (machine learning, graph analytics, streaming) that isn't just SQL.
+
+They also work together: you can use Athena to query data you've processed with EMR, and many
+architectures use S3 as the shared data lake underneath all three.
+
+## Which service answers this?
+
+Try sorting these workloads yourself. For each one, pick the service that fits — then check the
+explanation.
+
+<Figure
+  caption="Assign each workload to the analytics service that fits it"
+  description="A sorting exercise. Each of six workloads can be assigned to Amazon Athena, Amazon Redshift or Amazon EMR, and the exercise keeps score. The workloads cover: a one-off SQL query over logs in S3 (Amazon Athena), a company BI dashboard over structured data loaded into one place (Amazon Redshift), custom Apache Spark machine-learning jobs with cluster control (Amazon EMR), an analyst querying a new S3 dataset with SQL and no servers (Amazon Athena), a scale-out Hadoop and Presto pipeline with configured compute (Amazon EMR), and frequently repeated low-latency reporting queries (Amazon Redshift). Without JavaScript, each workload is shown with the service that fits it and why."
+>
+  <AnalyticsSorter />
+</Figure>
+
+## A side-by-side comparison
+
+| | Amazon Athena | Amazon Redshift | Amazon EMR |
+|---|---|---|---|
+| **What it is** | Interactive query service | Data warehouse | Managed big-data frameworks |
+| **Where the data is** | Stays in Amazon S3 | Loaded into the warehouse | In S3 / HDFS, processed by the cluster |
+| **How you use it** | Standard SQL, no servers | SQL over loaded, modeled data | Spark, Hadoop, Presto and custom code |
+| **Best for** | Ad-hoc and exploratory queries | Fast, repeated BI and reporting | Custom, large-scale processing |
+| **You manage** | Nothing — serverless | A cluster (provisioned or serverless) | Cluster configuration and software |
+
+<Callout type="misconception">
+"Athena is a cheaper Redshift" is the trap. They're not the same tool at different prices. Athena
+is best for interactive, ad-hoc SQL over data in S3 with nothing to manage; Redshift is a data
+warehouse for fast, repeated queries over data you've loaded and modeled. The right choice depends
+on the *workload*, not just the cost.
+</Callout>
+
+## Where to go next
+
+That completes the journey. You've seen what Amazon Athena is, how it queries data in S3, how
+tables and the Glue Data Catalog describe that data, how partitioning and formats cut what a query
+scans, how Athena's cost follows data scanned, and how Athena compares with Redshift and EMR.
+
+Good next steps, grounded in what you've learned:
+
+- Revisit where Athena's data lives — buckets, objects and keys — in the
+  <StepLink service="s3" step="what-is-amazon-s3">Amazon S3 journey</StepLink>, since every Athena
+  table points at S3.
+- Reinforce the cost model by re-reading
+  <StepLink service="athena" step="partitioning-and-formats">partitioning and formats</StepLink>
+  and trying the explorer with different choices.
+- In the AWS console, define a table over a sample dataset in S3 and run your first query — the
+  path from <StepLink service="athena" step="tables-and-the-data-catalog">tables and the Data
+  Catalog</StepLink>.
+
+## Key terms
+
+<KeyTerms>
+  <Term name="Amazon Athena">An interactive, serverless query service for ad-hoc standard SQL over data in Amazon S3.</Term>
+  <Term name="Amazon Redshift">A data warehouse: structured data is loaded and organized for fast, repeated analytical queries such as BI and reporting.</Term>
+  <Term name="Amazon EMR">A service for running managed big-data frameworks (Apache Spark, Hadoop, Presto) and custom processing, with control over the cluster.</Term>
+  <Term name="Data warehouse">A system that stores and organizes structured data for fast analytical queries run repeatedly. Amazon Redshift is a data warehouse.</Term>
+</KeyTerms>

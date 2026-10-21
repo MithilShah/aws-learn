@@ -1,0 +1,133 @@
+---
+// Shows how partitioning and columnar formats cut the data an Athena query
+// scans — and therefore its cost. Without JavaScript it shows a table of the
+// four worked scenarios (CSV/Parquet × partitioned/not) with the bytes each
+// scans, so the content is complete for search engines and readers without
+// JS. With JavaScript (src/scripts/scan-cost.ts) two checkboxes let the reader
+// toggle partitioning and Parquet and watch the bytes scanned and relative
+// cost change on a bar.
+//   <ScanCostExplorer />  (self-contained; data in lib/scan-cost-data)
+import { bytesScanned, formatBytes, relativeCostPercent } from '../../lib/scan-cost';
+import { scenarios, TOTAL_BYTES } from '../../lib/scan-cost-data';
+
+const full = scenarios[0];
+---
+<div class="scx" data-scan-cost>
+  <noscript>
+    <p class="scx-note">Worked scenarios for a year of access logs ({formatBytes(TOTAL_BYTES)}), querying three of twenty columns for a single day. With JavaScript, you toggle the choices yourself.</p>
+  </noscript>
+
+  {/* Interactive explorer, revealed by the script. */}
+  <div class="scx-ui" data-scx-ui hidden>
+    <p class="scx-intro">
+      A year of access logs — <strong>{formatBytes(TOTAL_BYTES)}</strong> — queried for a single
+      day, selecting 3 of 20 columns. Toggle the layout and watch how much the query scans.
+    </p>
+    <div class="scx-controls">
+      <label class="scx-check">
+        <input type="checkbox" data-scx-partition />
+        Partition by day <span class="scx-hint">(read one day, not the year)</span>
+      </label>
+      <label class="scx-check">
+        <input type="checkbox" data-scx-columnar />
+        Store as Parquet <span class="scx-hint">(read only the selected columns)</span>
+      </label>
+    </div>
+    <div class="scx-meter">
+      <div class="scx-bar-track">
+        <div
+          class="scx-bar"
+          data-scx-bar
+          role="progressbar"
+          aria-label="Data scanned as a percentage of a full CSV scan"
+          aria-valuemin="0"
+          aria-valuemax="100"
+        ></div>
+      </div>
+      <p class="scx-readout">
+        Scans <strong data-scx-scanned></strong> — about <strong data-scx-pct></strong> of a full
+        CSV scan's cost.
+      </p>
+    </div>
+    <p class="visually-hidden" aria-live="polite" data-scx-live></p>
+  </div>
+
+  {/* Static fallback: the four scenarios. */}
+  <table class="scx-table" data-scx-table>
+    <caption class="visually-hidden">How much a query scans for each table layout, worst to best</caption>
+    <thead>
+      <tr>
+        <th scope="col">Table layout</th>
+        <th scope="col">Data scanned</th>
+        <th scope="col">Relative cost</th>
+        <th scope="col">Why</th>
+      </tr>
+    </thead>
+    <tbody>
+      {scenarios.map((s) => (
+        <tr>
+          <th scope="row">{s.label}</th>
+          <td>{formatBytes(bytesScanned(TOTAL_BYTES, s.inputs))}</td>
+          <td>{Math.round(relativeCostPercent(s.inputs))}%</td>
+          <td>{s.note}</td>
+        </tr>
+      ))}
+    </tbody>
+  </table>
+  <p class="scx-baseline">Relative cost compares each layout with a full scan of the plain CSV table ({full.label}, {formatBytes(bytesScanned(TOTAL_BYTES, full.inputs))}).</p>
+</div>
+
+<script>
+  import '../../scripts/scan-cost';
+</script>
+
+<style>
+  .scx { margin: 24px 0; }
+  .scx-note { font-size: 14.5px; color: var(--ink-3); margin: 0 0 10px; }
+  .scx-ui {
+    padding: 16px 18px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface);
+  }
+  .scx-intro { margin: 0 0 14px; font-size: 15px; color: var(--ink-2); }
+  .scx-controls { display: flex; flex-wrap: wrap; gap: 14px 24px; }
+  .scx-check {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 14.5px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+  .scx-hint { font-weight: 400; color: var(--ink-3); }
+  .scx-meter { margin-top: 18px; }
+  .scx-bar-track {
+    height: 22px;
+    border-radius: 6px;
+    background: #e5e7eb;
+    overflow: hidden;
+    border: 1px solid var(--border);
+  }
+  .scx-bar {
+    height: 100%;
+    width: 100%;
+    background: var(--w-violet);
+    border-radius: 6px 0 0 6px;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .scx-bar { transition: width 0.35s ease; }
+  }
+  .scx-readout { margin: 10px 0 0; font-size: 15.5px; color: var(--ink); }
+  .scx-readout strong { color: var(--w-violet); }
+
+  .scx-table { width: 100%; border-collapse: collapse; font-size: 14.5px; }
+  .scx-table th,
+  .scx-table td { border: 1px solid var(--border); padding: 8px 10px; text-align: left; vertical-align: top; }
+  .scx-table thead th { background: var(--surface); font-size: 13.5px; }
+  .scx-table th[scope='row'] { font-weight: 600; }
+  .scx-table[hidden] { display: none; }
+  .scx-baseline { margin: 10px 0 0; font-size: 13.5px; color: var(--ink-3); }
+  /* Once interactive, the baseline footnote belongs to the static table only. */
+  :global(.scx.is-enhanced) .scx-baseline { display: none; }
+</style>

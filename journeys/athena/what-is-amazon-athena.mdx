@@ -1,0 +1,134 @@
+---
+title: "What Is Amazon Athena? A Beginner's Guide"
+navTitle: "What is Amazon Athena?"
+description: "Amazon Athena is a serverless query service: you run standard SQL over data in Amazon S3 with nothing to load first. See what it is and what it's for."
+summary: "What Athena is, the three ideas it rests on — query-in-place, serverless and pay-per-query, and schema-on-read — and the problems it solves."
+order: 1
+sources:
+  - title: "What is Amazon Athena?"
+    url: https://docs.aws.amazon.com/athena/latest/ug/what-is.html
+  - title: "When should I use Athena?"
+    url: https://docs.aws.amazon.com/athena/latest/ug/when-should-i-use-ate.html
+lastVerified: 2026-10-20
+---
+
+Amazon Athena is an **interactive query service** that lets you analyze data directly in Amazon S3
+using **standard SQL**. You point Athena at data that already lives in a bucket, write a query,
+and get rows back in seconds. There are no servers to launch, no clusters to size, and no step
+where you load the data into Athena first.
+
+That last point is the heart of it, and it's what surprises people coming from traditional
+databases. With Athena the data stays in Amazon S3 and Athena reads it where it is. You don't
+move it, copy it, or import it — you describe it and query it in place.
+
+## The three ideas this journey builds on
+
+Almost everything about Athena comes back to three ideas. Hold on to these and the rest of the
+journey follows.
+
+- **Query in place.** Athena reads your data straight from Amazon S3. The data isn't loaded into
+  Athena; it stays in your bucket, and Athena analyzes it there.
+- **Serverless, pay per query.** There's no infrastructure to set up or manage. Athena scales
+  automatically, running queries in parallel, and you pay only for the queries you run.
+- **Schema on read.** You describe the shape of your data — the columns and where the files are —
+  as a *table*. That description is applied when you query, not when the data is stored. The next
+  steps unpack this.
+
+<Figure
+  caption="Athena runs SQL over data that stays in Amazon S3 — nothing is loaded in first"
+  description="On the left, a box labelled Amazon S3 bucket holds data files, for example access-logs. An arrow labelled reads points from Amazon Athena to the S3 bucket, showing Athena reading the files where they are. A separate arrow labelled SQL query points from a You box into Amazon Athena, and an arrow labelled results points back out from Athena to You. The S3 data box is never moved or copied into Athena; Athena reads it in place and returns rows."
+>
+  <Diagram width={680} height={200} label="You send SQL to Amazon Athena, which reads data in place from an Amazon S3 bucket and returns results">
+    <ServiceNode x={24} y={74} width={120} height={52} label="You" sublabel="SQL client" tone="slate" />
+    <ServiceNode x={248} y={70} width={168} height={60} label="Amazon Athena" sublabel="Query service" tone="violet" />
+    <ServiceNode x={512} y={70} width={152} height={60} label="Amazon S3" sublabel="Your data files" tone="teal" />
+    <Arrow from={[144, 92]} to={[248, 92]} label="SQL query" />
+    <Arrow from={[248, 112]} to={[144, 112]} label="results" />
+    <Arrow from={[416, 100]} to={[512, 100]} label="reads in place" />
+  </Diagram>
+</Figure>
+
+<Callout type="misconception">
+"Athena is a database you load data into" is the trap. Athena is a *query engine*, not a store.
+Your data stays in Amazon S3; Athena reads it there each time you run a query. There is no import
+step and no separate copy of the data inside Athena.
+</Callout>
+
+## The problem Athena solves
+
+Suppose logs from your web servers land in an Amazon S3 bucket all day — thousands of files. One
+afternoon you want to know how many requests returned a `500` error. Traditionally you'd stand up
+a database, define a schema, write a loader to pull every file in, wait for it to finish, and
+*then* run your query. For a one-off question, that's a lot of machinery.
+
+Athena removes almost all of it. You describe the log files once as a table, then run:
+
+```sql
+SELECT count(*) FROM access_logs WHERE status = 500;
+```
+
+Athena reads the files in S3, runs the query in parallel, and returns the count in seconds. When
+you're done, there's nothing to shut down — you only paid for that query.
+
+## What people use it for
+
+The AWS documentation highlights several common uses. The tabs below walk through four, with a
+concrete example each.
+
+<Tabs label="Ways to use Amazon Athena">
+  <TabPanel label="Ad-hoc queries">
+
+  Answer one-off questions about data in S3 without building a pipeline first. Define a table and
+  start querying with standard SQL.
+
+  *Example:* a quick query over web-access logs to troubleshoot a spike in `500` errors.
+
+  </TabPanel>
+  <TabPanel label="Analyze logs">
+
+  Logs — application, network, access — pile up in S3 naturally. Athena turns that raw pile into
+  something you can query by time, status, user, or any field in the data.
+
+  *Example:* counting failed logins per hour across a month of authentication logs.
+
+  </TabPanel>
+  <TabPanel label="Explore a data lake">
+
+  A data lake is a large, central store of raw data in S3. Athena lets analysts explore it with
+  SQL before committing to any heavier processing.
+
+  *Example:* sampling a new dataset to see which columns are populated before building a report.
+
+  </TabPanel>
+  <TabPanel label="Feed BI tools">
+
+  Athena connects to business-intelligence and SQL tools over JDBC/ODBC drivers, and integrates
+  with Amazon QuickSight, so dashboards can sit directly on data in S3.
+
+  *Example:* a dashboard whose charts are backed by Athena queries over sales data in a bucket.
+
+  </TabPanel>
+</Tabs>
+
+<Callout type="tip">
+If you remember one sentence from this step, make it this: *Athena runs standard SQL over data
+that stays in Amazon S3, with no servers to manage and no data to load first.* The next step,
+<StepLink service="athena" step="how-athena-queries-s3">how Athena queries S3</StepLink>, shows
+what happens when you press Run.
+</Callout>
+
+## Where the data lives
+
+Athena doesn't store your data — Amazon S3 does. If S3 is new to you, the
+<StepLink service="s3" step="what-is-amazon-s3">Amazon S3 journey</StepLink> explains buckets,
+objects and keys, which are exactly what Athena reads from.
+
+## Key terms
+
+<KeyTerms>
+  <Term name="Amazon Athena">An interactive, serverless query service for analyzing data in Amazon S3 using standard SQL.</Term>
+  <Term name="Interactive query service">A service you send SQL to and get results back from directly, without running your own servers or clusters.</Term>
+  <Term name="Query in place">Running a query over data where it already lives (in Amazon S3) without loading or copying it first.</Term>
+  <Term name="Serverless">A model where you don't provision or manage servers; the service runs your work and you pay only for what you use.</Term>
+  <Term name="Standard SQL">The common query language Athena uses, so existing SQL knowledge and tools work against data in S3.</Term>
+</KeyTerms>
