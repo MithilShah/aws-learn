@@ -103,6 +103,13 @@ describe('the build', () => {
         '/aws-learn/athena/partitioning-and-formats/',
         '/aws-learn/athena/query-results-and-cost/',
         '/aws-learn/athena/athena-vs-redshift-vs-emr/',
+        '/aws-learn/kinesis/',
+        '/aws-learn/kinesis/what-is-amazon-kinesis/',
+        '/aws-learn/kinesis/streams-shards-and-records/',
+        '/aws-learn/kinesis/producers-and-consumers/',
+        '/aws-learn/kinesis/capacity-and-retention/',
+        '/aws-learn/kinesis/data-firehose-delivery/',
+        '/aws-learn/kinesis/streams-vs-firehose/',
         '/aws-learn/transit-gateway/',
         '/aws-learn/transit-gateway/attachments/',
         '/aws-learn/transit-gateway/network-segmentation/',
@@ -289,9 +296,9 @@ describe('search index', () => {
       (sum, lang) => sum + lang.page_count,
       0,
     );
-    // Six journeys (Config, S3, Athena, Transit Gateway, PrivateLink and VPC), each an overview plus six steps.
+    // Seven journeys (Config, S3, Athena, Kinesis, Transit Gateway, PrivateLink and VPC), each an overview plus six steps.
     const withBody = pages.filter((p) => p.root.querySelector('[data-pagefind-body]')).length;
-    expect(withBody).toBe(42);
+    expect(withBody).toBe(49);
     expect(indexed).toBe(withBody);
   });
 });
