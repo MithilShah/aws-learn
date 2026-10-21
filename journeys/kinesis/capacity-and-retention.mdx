@@ -10,14 +10,94 @@ sources:
 lastVerified: 2026-10-20
 ---
 
-_Placeholder — real content and the CapacityPicker visual are written in Task 3._
+Two settings decide how a stream behaves in practice: its **capacity mode** (how much it can carry
+and how you pay for that) and its **retention period** (how long records stay readable). Neither
+changes what a record is — they're about the stream's size and memory.
+
+## Capacity: on-demand vs provisioned
+
+A stream's **capacity mode** determines how its shard capacity is managed and how you're charged.
+Kinesis Data Streams offers two:
+
+- **On-demand** — Kinesis manages the shards for you automatically, providing the throughput the
+  workload needs, and you pay for the throughput you actually use. It accommodates traffic as it
+  ramps up and down.
+- **Provisioned** — you specify the number of shards yourself. The stream's total capacity is the
+  sum of its shards, you can increase or decrease the shard count as needed, and you pay per shard
+  at an hourly rate.
+
+The rule of thumb: **on-demand** suits unpredictable or spiky traffic, or when you'd rather not
+plan capacity; **provisioned** suits steady, well-understood traffic where a fixed shard count is
+the predictable, often cheaper choice.
+
+### Try it: which mode fits?
+
+Describe a workload and see which mode the guidance points to, and why.
+
+<Figure
+  caption="Pick a capacity mode from the shape of the workload"
+  description="An interactive picker with two inputs: a dropdown for how the throughput behaves (spiky/unpredictable, steady and well understood, or not known yet) and a checkbox for whether the team would rather not manage shard counts. It recommends a capacity mode with a reason. Spiky or unknown throughput recommends on-demand, because it scales shards automatically. Steady throughput recommends provisioned when the team will manage the shard count, or on-demand if they prefer hands-off. Without JavaScript, a table lists four worked workloads with the mode each points to and why."
+>
+  <CapacityPicker />
+</Figure>
 
 <Callout type="note">
-This page is a scaffold. Real content and interactive visuals are added in Task 3.
+On-demand is the safe starting point when you're unsure: it won't drop records because a stream was
+sized too small, and you can move to provisioned later once you understand the real throughput and
+want tighter cost control.
 </Callout>
+
+## Retention: how long records stay readable
+
+When a producer puts a record, it doesn't vanish once a consumer reads it. Each record stays
+readable for the stream's **retention period**, and any consumer can read it (or re-read it) within
+that window. That's what lets multiple consumers work at their own pace, a slow consumer catch up,
+or a new consumer start from earlier data.
+
+The retention period is **24 hours by default**. You can increase it up to **8,760 hours (365
+days)**, and decrease it back down to the 24-hour minimum. Retaining records beyond 24 hours incurs
+an additional charge.
+
+<Figure
+  caption="A record stays readable for the retention period — 24 hours by default, up to 365 days"
+  description="A three-stage walkthrough of a record's life in the stream. Stage 1: a producer puts a record and Kinesis assigns it a sequence number. Stage 2: during the retention period, any consumer can read the record — a fast consumer reads it immediately, a slow or newly added consumer can read it later, even re-reading earlier records. Stage 3: once the retention period passes (24 hours by default, configurable up to 365 days), the record expires and is no longer available. The stages emphasise that retention is the window in which records can be read and replayed."
+>
+  <Stepper
+    label="A record's life in the stream"
+    stages={[
+      { title: 'Put.', text: 'A producer puts the record; Kinesis assigns a sequence number and places it on a shard.' },
+      { title: 'Readable during retention.', text: 'Any consumer can read it within the retention window — a slow or new consumer can catch up, even re-reading earlier records.' },
+      { title: 'Expires.', text: 'Once the retention period passes (24h by default, up to 365 days), the record is no longer available.' },
+    ]}
+  >
+    <Diagram width={700} height={160} label="A record is put, stays readable through the retention period, then expires">
+      <ServiceNode x={16} y={54} width={150} height={56} label="Put record" sublabel="Sequence number assigned" tone="slate" stage="1" />
+      <ServiceNode x={262} y={48} width={190} height={66} label="Readable" sublabel="Any consumer, during retention" tone="violet" stage="2" />
+      <ServiceNode x={548} y={54} width={136} height={56} label="Expires" sublabel="After 24h–365 days" tone="amber" stage="3" />
+      <Arrow from={[166, 82]} to={[262, 82]} label="enters" stage="2" />
+      <Arrow from={[452, 82]} to={[548, 82]} label="retention ends" stage="3" />
+    </Diagram>
+  </Stepper>
+</Figure>
+
+<Callout type="tip">
+Think of retention as the stream's short-term memory and a safety net. A longer retention period
+lets consumers fall behind and recover, or lets you replay recent data into a new consumer — at the
+cost of paying for the longer window.
+</Callout>
+
+## Where this leads
+
+So far every consumer has been something you build. The next step,
+<StepLink service="kinesis" step="data-firehose-delivery">Amazon Data Firehose</StepLink>,
+introduces a fully managed consumer that delivers streaming data to destinations like Amazon S3
+without you writing an application at all.
 
 ## Key terms
 
 <KeyTerms>
-  <Term name="Retention period">The length of time records stay retrievable in a stream — 24 hours by default, configurable up to 365 days.</Term>
+  <Term name="Capacity mode">How a stream's shard capacity is managed and billed — either on-demand or provisioned.</Term>
+  <Term name="On-demand mode">A capacity mode where Kinesis manages shards automatically and you pay for the throughput you use. Suits spiky or unknown traffic.</Term>
+  <Term name="Provisioned mode">A capacity mode where you set the shard count and pay per shard-hour. Suits steady, well-understood traffic.</Term>
+  <Term name="Retention period">The length of time records stay readable in a stream — 24 hours by default, configurable up to 365 days.</Term>
 </KeyTerms>

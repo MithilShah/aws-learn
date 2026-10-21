@@ -1,0 +1,105 @@
+---
+// Recommends a Kinesis Data Streams capacity mode (on-demand or provisioned)
+// from a workload's shape. Without JavaScript it shows a table of worked
+// scenarios (each workload with the mode it points to and why), so the content
+// is complete for search engines and readers without JS. With JavaScript
+// (src/scripts/capacity-mode.ts) it becomes a picker: choose the throughput
+// shape and whether you want to avoid managing shards, and see the
+// recommendation.
+//   <CapacityPicker />  (self-contained; data in lib/capacity-mode-data)
+import { modeLabel, recommend } from '../../lib/capacity-mode';
+import { scenarios, shapeOptions } from '../../lib/capacity-mode-data';
+---
+<div class="cap" data-capacity-picker>
+  <noscript>
+    <p class="cap-note">Worked scenarios and the mode each points to. With JavaScript, you set the inputs yourself.</p>
+  </noscript>
+
+  {/* Interactive picker, revealed by the script. */}
+  <div class="cap-ui" data-cap-ui hidden>
+    <div class="cap-controls">
+      <label>How does the throughput behave?
+        <select data-cap-shape>
+          {shapeOptions.map((o) => <option value={o.value}>{o.label}</option>)}
+        </select>
+      </label>
+      <label class="cap-check">
+        <input type="checkbox" data-cap-handsoff />
+        We'd rather not manage shard counts
+      </label>
+    </div>
+    <p class="cap-result">
+      Recommended: <strong data-cap-mode></strong>
+      <span class="cap-reason" data-cap-reason></span>
+    </p>
+    <p class="visually-hidden" aria-live="polite" data-cap-live></p>
+  </div>
+
+  {/* Static fallback: worked scenarios. */}
+  <table class="cap-table" data-cap-table>
+    <caption class="visually-hidden">Example workloads and the Kinesis capacity mode each points to</caption>
+    <thead>
+      <tr>
+        <th scope="col">Workload</th>
+        <th scope="col">Recommended mode</th>
+        <th scope="col">Why</th>
+      </tr>
+    </thead>
+    <tbody>
+      {scenarios.map((s) => {
+        const rec = recommend(s.inputs);
+        return (
+          <tr>
+            <th scope="row">{s.label}</th>
+            <td>{modeLabel(rec.mode)}</td>
+            <td>{rec.reason}</td>
+          </tr>
+        );
+      })}
+    </tbody>
+  </table>
+</div>
+
+<script>
+  import '../../scripts/capacity-mode';
+</script>
+
+<style>
+  .cap { margin: 24px 0; }
+  .cap-note { font-size: 14.5px; color: var(--ink-3); margin: 0 0 10px; }
+  .cap-ui {
+    padding: 16px 18px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface);
+    margin-bottom: 20px;
+  }
+  .cap-controls { display: flex; flex-wrap: wrap; gap: 14px 24px; align-items: flex-end; }
+  .cap-controls label {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--ink-2);
+  }
+  .cap-controls select {
+    padding: 7px 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font: 400 14.5px/1.3 var(--font-sans);
+    background: #fff;
+    color: var(--ink);
+  }
+  .cap-check { flex-direction: row !important; align-items: center; gap: 8px !important; font-weight: 600 !important; }
+  .cap-result { margin: 14px 0 0; font-size: 15.5px; }
+  .cap-result strong { color: var(--w-violet); }
+  .cap-reason { display: block; margin-top: 6px; font-size: 14.5px; color: var(--ink-3); }
+
+  .cap-table { width: 100%; border-collapse: collapse; font-size: 14.5px; }
+  .cap-table th,
+  .cap-table td { border: 1px solid var(--border); padding: 8px 10px; text-align: left; vertical-align: top; }
+  .cap-table thead th { background: var(--surface); font-size: 13.5px; }
+  .cap-table th[scope='row'] { font-weight: 600; }
+  .cap-table[hidden] { display: none; }
+</style>

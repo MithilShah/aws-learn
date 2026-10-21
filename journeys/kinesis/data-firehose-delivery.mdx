@@ -10,14 +10,118 @@ sources:
 lastVerified: 2026-10-20
 ---
 
-_Placeholder — real content and the DeliveryDiagram visual are written in Task 4._
+Every consumer so far has been something you build — an app that reads the stream and does the
+work. **Amazon Data Firehose** is different: it's a **fully managed** consumer whose whole job is to
+**deliver** streaming data to a destination. You don't write an application or manage resources; you
+point producers at a Firehose stream and configure where the data should go, and Firehose delivers
+it automatically.
 
 <Callout type="note">
-This page is a scaffold. Real content and interactive visuals are added in Task 4.
+**The name changed.** Amazon Data Firehose was formerly called **Kinesis Data Firehose**. It's the
+same service, now branded without the "Kinesis" prefix, though it's still part of the Kinesis
+streaming platform. You'll see both names in older docs, blog posts and tutorials — they mean the
+same thing.
 </Callout>
+
+## What Firehose does
+
+With Kinesis Data Streams you build consumers that can do anything with the records. Firehose
+narrows that to one common, valuable job — getting streaming data reliably into a destination — and
+makes it hands-off:
+
+- **No applications or resources to manage.** You configure a Firehose stream, not a fleet of
+  consumers.
+- **It delivers to a destination you choose.** See the tabs below.
+- **It can transform data before delivery** (optional), and it **buffers** incoming data before
+  writing it out.
+- **Its source can be direct puts from producers, or an existing Kinesis data stream** — Firehose
+  can read a Data Streams stream and deliver it onward.
+
+## The delivery path
+
+A Firehose stream collects incoming records, holds them briefly in a **buffer**, and writes them
+out when the buffer fills or a time interval elapses — whichever comes first. Buffering is why
+Firehose delivery is near-real-time (seconds to minutes) rather than instant: it batches records
+into efficient writes.
+
+<Figure
+  caption="Producers send to a Firehose stream, which buffers by size or time, then delivers to a destination"
+  description="A left-to-right flow. On the left, producers (and, optionally, an existing Kinesis data stream) send records into a box labelled Amazon Data Firehose stream. In the middle, a box labelled Buffer shows records accumulating, annotated 'by size (MB) or interval (seconds), whichever first', with an optional Transform step. On the right, the buffered data is delivered to a destination, drawn as Amazon S3 with other destinations listed. Arrows labelled send, buffer, and deliver connect the stages, showing data flowing from producers through the managed Firehose stream to the destination without any consumer application to build."
+>
+  <Diagram width={740} height={210} label="Producers send records to an Amazon Data Firehose stream, which buffers by size or interval and delivers to a destination such as Amazon S3">
+    <ServiceNode x={12} y={34} width={160} height={52} label="Producers" sublabel="Apps, logs, sensors" tone="slate" />
+    <ServiceNode x={12} y={122} width={160} height={52} label="Kinesis data stream" sublabel="Optional source" tone="indigo" />
+    <ServiceNode x={248} y={78} width={198} height={62} label="Amazon Data Firehose" sublabel="Buffer: size or interval" tone="violet" />
+    <ServiceNode x={548} y={48} width={178} height={52} label="Amazon S3" sublabel="Destination" tone="teal" />
+    <ServiceNode x={548} y={120} width={178} height={52} label="Redshift / OpenSearch / …" sublabel="Other destinations" tone="teal" />
+    <Arrow from={[172, 60]} to={[248, 96]} label="send" />
+    <Arrow from={[172, 148]} to={[248, 122]} label="read" />
+    <Arrow from={[446, 100]} to={[548, 74]} label="deliver" />
+    <Arrow from={[446, 118]} to={[548, 146]} label="deliver" />
+  </Diagram>
+</Figure>
+
+## Where Firehose can deliver
+
+Firehose delivers to a range of destinations. The tabs below cover the common ones, with a note on
+how each works.
+
+<Tabs label="Amazon Data Firehose destinations">
+  <TabPanel label="Amazon S3">
+
+  Streaming data is delivered straight to an S3 bucket — the most common case, and how a stream
+  feeds a data lake. If transformation is enabled, you can optionally back up the untransformed
+  source records to a separate bucket.
+
+  *Example:* clickstream events buffered and written to `s3://.../clickstream/` every 5 minutes or
+  5 MB, whichever comes first.
+
+  </TabPanel>
+  <TabPanel label="Amazon Redshift">
+
+  Firehose first delivers the data to an S3 bucket, then issues an Amazon Redshift **COPY** command
+  to load it from S3 into your Redshift cluster. So Redshift delivery is really "to S3, then COPY
+  into the warehouse."
+
+  *Example:* loading streaming sales events into a Redshift table for reporting.
+
+  </TabPanel>
+  <TabPanel label="OpenSearch Service">
+
+  Streaming data is delivered to an Amazon OpenSearch Service cluster, and can optionally be backed
+  up to S3 at the same time.
+
+  *Example:* shipping application logs into OpenSearch for search and dashboards.
+
+  </TabPanel>
+  <TabPanel label="Splunk & HTTP endpoints">
+
+  Firehose can deliver to Splunk and to custom HTTP endpoints, including supported third-party
+  providers (such as Datadog, New Relic, and others), with optional S3 backup.
+
+  *Example:* forwarding events to an observability provider's HTTP endpoint.
+
+  </TabPanel>
+</Tabs>
+
+<Callout type="tip">
+A simple way to hold the difference in mind: **Kinesis Data Streams** gives you a stream to build
+any real-time consumer on; **Amazon Data Firehose** is a ready-made consumer that *delivers* the
+stream to a destination with no code. The next step compares them directly.
+</Callout>
+
+## Where the data lands
+
+The most common Firehose destination is **Amazon S3** — which is exactly the storage the
+<StepLink service="s3" step="what-is-amazon-s3">Amazon S3 journey</StepLink> covers, and the
+foundation of a data lake you can later query. That's the bridge from streaming ingest to durable
+storage and analysis.
 
 ## Key terms
 
 <KeyTerms>
-  <Term name="Amazon Data Firehose">A fully managed service, formerly called Kinesis Data Firehose, that delivers streaming data to destinations such as Amazon S3.</Term>
+  <Term name="Amazon Data Firehose">A fully managed service, formerly called Kinesis Data Firehose, that delivers streaming data to destinations such as Amazon S3, Redshift and OpenSearch.</Term>
+  <Term name="Firehose stream">The entity you create in Amazon Data Firehose and send data to; it buffers incoming records and delivers them to the configured destination.</Term>
+  <Term name="Buffer size and interval">The thresholds that trigger delivery — a size in MB or a time interval in seconds, whichever is reached first.</Term>
+  <Term name="Destination">The target Firehose delivers to, such as Amazon S3, Amazon Redshift, OpenSearch Service, Splunk, or an HTTP endpoint.</Term>
 </KeyTerms>

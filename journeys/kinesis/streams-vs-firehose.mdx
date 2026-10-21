@@ -12,15 +12,74 @@ sources:
 lastVerified: 2026-10-20
 ---
 
-_Placeholder — real content, the StreamSorter visual, the comparison table and the
-"where to go next" section are written in Task 5._
+You've met both streaming services. The last question is the one beginners actually face: *for a
+given job, which do I reach for?* And a step before that: *does this job even need streaming?* This
+step settles both, comparing **Kinesis Data Streams**, **Amazon Data Firehose**, and plain **batch**
+processing.
 
-<Callout type="note">
-This page is a scaffold. Real content and interactive visuals are added in Task 5.
+## The core distinction
+
+- **Kinesis Data Streams** gives you a **stream to build on**. You write consumers that read records
+  in real time and do whatever you need — with full control, multiple independent consumers, and
+  replay within the retention window. In return, you build and run those consumers.
+- **Amazon Data Firehose** gives you **managed delivery**. You don't write a consumer at all; you
+  configure a destination and Firehose loads the stream there (S3, Redshift, OpenSearch, …). In
+  return, you give up custom per-record logic — its job is to deliver, not to compute.
+- **Batch** isn't streaming at all. If the work can wait and runs on a schedule over data at rest,
+  neither Kinesis service is needed — a batch job is simpler.
+
+The quickest test: *Do I need to act on data as it arrives?* If no, it's batch. If yes, *do I need
+custom real-time processing (Data Streams) or just to land the data somewhere (Data Firehose)?*
+
+## Which approach answers this?
+
+Try sorting these workloads yourself. For each one, pick the approach that fits — then check the
+explanation.
+
+<Figure
+  caption="Assign each workload to the approach that fits it"
+  description="A sorting exercise. Each of six workloads can be assigned to Kinesis Data Streams, Amazon Data Firehose, or a batch job, and the exercise keeps score. The workloads cover: building a custom real-time consumer with your own logic (Kinesis Data Streams), landing streaming events in Amazon S3 with no consumer app (Amazon Data Firehose), a nightly report over yesterday's logs (a batch job), feeding several independent consumers with replay (Kinesis Data Streams), delivering streaming logs into OpenSearch with no code (Amazon Data Firehose), and a scheduled monthly aggregate over stored data (a batch job). Without JavaScript, each workload is shown with the approach that fits it and why."
+>
+  <StreamSorter />
+</Figure>
+
+## A side-by-side comparison
+
+| | Kinesis Data Streams | Amazon Data Firehose | A batch job |
+|---|---|---|---|
+| **What it is** | A stream you build consumers on | Managed delivery of a stream to a destination | Scheduled processing of data at rest |
+| **Latency** | Real time (put-to-get < 1s) | Near real time (buffered, seconds–minutes) | Whenever the job runs |
+| **You write** | Custom consumer applications | Nothing — you configure a destination | A batch job / query |
+| **Custom per-record logic** | Yes, anything you code | No — it delivers, optionally transforms | Yes, in the job |
+| **Replay / multiple consumers** | Yes, within retention | No (it's a delivery pipe) | N/A |
+| **Best for** | Custom real-time processing | Hands-off loading into a destination | Work that can wait |
+
+<Callout type="misconception">
+"Data Firehose is just the newer Data Streams" is the trap — they're different tools. Firehose was
+*renamed* from Kinesis Data Firehose, but it has always been the managed-delivery service, not a
+replacement for Data Streams. Use Data Streams when you need to build real-time consumers; use
+Firehose when you just need to deliver the stream somewhere.
 </Callout>
+
+## Where to go next
+
+That completes the journey. You've seen what streaming data is, how a Kinesis stream is built from
+shards and records, who produces and consumes it, how capacity and retention work, how Amazon Data
+Firehose delivers a stream to a destination, and how to choose between Data Streams, Firehose and
+batch.
+
+A natural continuation, following the data downstream:
+
+- Streamed data most often lands in **Amazon S3** — see what that storage is in the
+  <StepLink service="s3" step="what-is-amazon-s3">Amazon S3 journey</StepLink>.
+- Once it's in S3, you can query it in place with SQL — the
+  <StepLink service="athena" step="what-is-amazon-athena">Amazon Athena journey</StepLink> picks up
+  exactly there, which closes the loop from ingest to storage to analysis.
 
 ## Key terms
 
 <KeyTerms>
-  <Term name="Batch processing">Processing data in groups collected over time, rather than continuously as each record arrives.</Term>
+  <Term name="Kinesis Data Streams">A streaming service you build custom real-time consumers on, with multiple consumers and replay within the retention window.</Term>
+  <Term name="Amazon Data Firehose">A fully managed service that delivers a stream to a destination (S3, Redshift, OpenSearch, …) with no consumer app to write.</Term>
+  <Term name="Batch processing">Processing data in groups on a schedule, over data at rest, rather than continuously as it arrives.</Term>
 </KeyTerms>

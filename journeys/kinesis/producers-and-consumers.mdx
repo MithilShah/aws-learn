@@ -7,18 +7,85 @@ order: 3
 sources:
   - title: "Amazon Kinesis Data Streams Terminology and concepts"
     url: https://docs.aws.amazon.com/streams/latest/dev/key-concepts.html
+  - title: "What Is Amazon Kinesis Data Streams?"
+    url: https://docs.aws.amazon.com/streams/latest/dev/introduction.html
 lastVerified: 2026-10-20
 ---
 
-_Placeholder — real content and the FanOutDiagram visual are written in Task 3._
+You've seen a stream's insides — shards and records. This step is about the two roles on either
+side of it: **producers**, which put records in, and **consumers**, which read them out. The key
+idea to take away is that a single stream can feed **several independent consumers at once**.
+
+## Producers put records in
+
+A **producer** is anything that puts data records into a stream. A web server sending log lines, a
+mobile app sending events, an IoT sensor sending readings — all producers. A producer supplies each
+record's partition key and data blob (from the previous step) and hands it to the stream; Kinesis
+assigns the sequence number and places it on a shard.
+
+Because producers push records the moment they're generated, data is available for processing
+almost immediately — you don't batch it up on the server first.
 
 <Callout type="note">
-This page is a scaffold. Real content and interactive visuals are added in Task 3.
+The delay between a record being put into a stream and being available to read — the **put-to-get
+delay** — is typically **less than one second**. That's what makes "real time" real: a consumer can
+start working on a record almost as soon as it's produced.
 </Callout>
+
+## Consumers read records out
+
+A **consumer** is an application that reads records from the stream and does something with them —
+updates a dashboard, raises an alert, writes to a database, archives to storage. Consumers are
+often Kinesis Data Streams applications (for example, running on EC2 using the Kinesis Client
+Library), and an **Amazon Data Firehose** delivery stream can itself be a consumer — the subject of
+a later step.
+
+## One stream, many independent consumers
+
+Here's the part that surprises people: **multiple consumers can read the same stream at the same
+time, independently**. One consumer's reading doesn't consume the records so that others miss them;
+each consumer tracks its own position. This lets several actions happen concurrently on the same
+data.
+
+<Figure
+  caption="One stream feeds several consumers at once, each reading independently for a different purpose"
+  description="A central box labelled Kinesis data stream receives records from a producer on the left (a web server pushing a clickstream). On the right, three independent consumers read the same stream: one labelled Live dashboard that updates running metrics, one labelled Aggregator that writes running totals to Amazon DynamoDB, and one labelled Archiver that stores every event to Amazon S3. Three separate arrows run from the stream to the three consumers, each labelled read, showing that each consumer reads the same records independently and for its own purpose."
+>
+  <Diagram width={740} height={230} label="A producer feeds one Kinesis data stream, which is read independently by three consumers: a dashboard, a DynamoDB aggregator and an S3 archiver">
+    <ServiceNode x={12} y={88} width={150} height={56} label="Web server" sublabel="Producer" tone="slate" />
+    <ServiceNode x={250} y={84} width={180} height={62} label="Kinesis data stream" sublabel="Clickstream" tone="violet" />
+    <ServiceNode x={540} y={14} width={188} height={52} label="Live dashboard" sublabel="Consumer" tone="teal" />
+    <ServiceNode x={540} y={90} width={188} height={52} label="Aggregator → DynamoDB" sublabel="Consumer" tone="teal" />
+    <ServiceNode x={540} y={166} width={188} height={52} label="Archiver → Amazon S3" sublabel="Consumer" tone="teal" />
+    <Arrow from={[162, 116]} to={[250, 116]} label="put" />
+    <Arrow from={[430, 104]} to={[540, 46]} label="read" />
+    <Arrow from={[430, 116]} to={[540, 116]} label="read" />
+    <Arrow from={[430, 128]} to={[540, 188]} label="read" />
+  </Diagram>
+</Figure>
+
+In the clickstream example, the live dashboard, the running-totals aggregator, and the S3 archiver
+all read the very same stream. Add a fourth consumer later — say, a fraud check — and it reads the
+same records too, without disturbing the other three.
+
+<Callout type="tip">
+This is a big reason to reach for a stream rather than point producers straight at one destination:
+the stream decouples producers from consumers. Producers just put records; any number of consumers
+can be added or removed over time, each processing the data for its own needs.
+</Callout>
+
+## Where this leads
+
+You now know who writes to and reads from a stream. The next step,
+<StepLink service="kinesis" step="capacity-and-retention">capacity and retention</StepLink>, covers
+how much a stream can carry (sizing shards, or letting AWS do it) and how long records stay around
+for consumers — including slow or newly added ones — to read.
 
 ## Key terms
 
 <KeyTerms>
-  <Term name="Producer">Something that puts data records into a Kinesis data stream, such as a web server sending log data.</Term>
-  <Term name="Consumer">An application that reads and processes records from a Kinesis data stream.</Term>
+  <Term name="Producer">Anything that puts data records into a Kinesis data stream, such as a web server, app, or sensor.</Term>
+  <Term name="Consumer">An application that reads and processes records from a stream. Multiple consumers can read one stream independently.</Term>
+  <Term name="Put-to-get delay">The time between a record being put into a stream and being available to read — typically under one second.</Term>
+  <Term name="Kinesis Client Library">A library that helps a consumer application read from a stream reliably, including across multiple shards.</Term>
 </KeyTerms>
