@@ -5,17 +5,182 @@ description: "Scale SQS consumers: Lambda event source mapping settings, partial
 summary: "How Lambda and EC2 Auto Scaling keep up with a queue, and how fair queues protect quiet tenants."
 order: 5
 sources:
+  - title: "Creating and configuring an Amazon SQS event source mapping (AWS Lambda)"
+    url: https://docs.aws.amazon.com/lambda/latest/dg/services-sqs-configure.html
+  - title: "Using Lambda with Amazon SQS"
+    url: https://docs.aws.amazon.com/lambda/latest/dg/with-sqs.html
+  - title: "Configuring scaling behavior for SQS event source mappings (AWS Lambda)"
+    url: https://docs.aws.amazon.com/lambda/latest/dg/services-sqs-scaling.html
+  - title: "Handling errors for an SQS event source in Lambda"
+    url: https://docs.aws.amazon.com/lambda/latest/dg/services-sqs-errorhandling.html
+  - title: "Scaling policy based on Amazon SQS (EC2 Auto Scaling)"
+    url: https://docs.aws.amazon.com/autoscaling/ec2/userguide/as-using-sqs-queue.html
+  - title: "Create a target tracking scaling policy using metric math (EC2 Auto Scaling)"
+    url: https://docs.aws.amazon.com/autoscaling/ec2/userguide/ec2-auto-scaling-target-tracking-metric-math.html
   - title: "Amazon SQS fair queues"
     url: https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-fair-queues.html
+  - title: "How Amazon SQS fair queues work"
+    url: https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-fair-queues-detailed.html
 lastVerified: 2026-11-29
 ---
 
-Placeholder. The full content for this step arrives in a later task.
+A queue absorbs a spike, but the backlog still has to be worked off. This step covers the two
+usual consumer designs, **AWS Lambda** and a fleet of **EC2 instances in an Auto Scaling group**,
+and how each one scales with the queue. It ends with **fair queues**, which stop one busy tenant
+from delaying everyone else on a shared queue.
+
+The running example is a flash sale. Orders arrive ten times faster than usual for an hour, the
+`orders` queue grows, and the consumers have to catch up without double-charging anyone.
+
+## Lambda as the consumer
+
+When you connect a queue to a Lambda function, you create an **event source mapping**. Lambda runs
+the pollers for you: they long-poll the queue, gather messages into batches and invoke your
+function with each batch. If the function processes the whole batch successfully, Lambda deletes
+its messages. Lambda processes each message **at least once**, so the Lambda docs, like the SQS docs,
+tell you to make the function idempotent.
+
+### How it scales
+
+For a standard queue, Lambda starts with **five** concurrent batches. While messages keep arriving
+it adds up to **300 concurrent invocations per minute**, up to **1,250** for one event source
+mapping. When traffic drops it scales back to five, and can go as low as two to save on polling
+requests.
+
+For a FIFO queue, Lambda keeps each message group in order, so concurrency can't exceed the number
+of active message groups. With six message groups, the function runs at most six invocations at a
+time. If a batch fails, Lambda retries the affected messages before it reads anything more from
+that group.
+
+**Provisioned mode** gives an event source mapping dedicated pollers: you set a minimum (2 to 200,
+default 2) and a maximum number of pollers. Each poller handles up to 1 MB per second, 10 concurrent invocations or 10
+polls per second. Lambda adds up to 1,000 concurrent invocations per minute, up to 100,000 in total.
+It costs extra, and it's the option for workloads that need to scale faster or further than the
+default.
+
+### The settings that matter
+
+| Setting | What it does | The rule to remember |
+|---|---|---|
+| Queue visibility timeout | Hides a batch while the function works on it | At least **6 × the function timeout**, plus the batch window. Lambda rejects a mapping whose function timeout is longer than the visibility timeout |
+| Batch size | Most messages per invocation | Up to 10,000 for standard; 10 for FIFO (10,000 in provisioned mode) |
+| Batch window | How long to wait to fill a batch, 0 to 300 seconds | Required (at least 1 second) for batch sizes over 10 |
+| `maxReceiveCount` on the queue | Receives before a message goes to the DLQ | At least **5** with Lambda |
+| Maximum concurrency | Caps one event source mapping, from 2 to 1,000 | Not combinable with provisioned mode. Keep it at or below the function's reserved concurrency |
+| Reserved concurrency (if set) | Capacity set aside for the function | At least 5, to reduce throttling |
+
+The 6× rule exists because Lambda may retry a batch after throttling, and the messages need to stay
+hidden through those retries. Lambda checks the function timeout against the visibility timeout
+only when you create or update the mapping, not when you change the function timeout later. Raise
+the visibility timeout first.
+
+<Callout type="tip">
+**Maximum concurrency** is the setting for "this queue mustn't take over the account." It limits how
+many concurrent invocations one SQS event source can drive, so a backlog on one queue can't use up
+the function's reserved concurrency or the account's concurrency quota. There's no charge for it.
+</Callout>
+
+### Partial batch responses
+
+By default, if the function fails while processing a batch, **every** message in the batch becomes
+visible again, including the ones it processed successfully. One poison message in a batch of 10
+makes the other 9 run again, and they keep rising toward `maxReceiveCount` with it.
+
+**Partial batch responses** fix this. You turn on `ReportBatchItemFailures` for the event source
+mapping, and the function catches its own errors and returns the IDs of only the failed messages in
+a `batchItemFailures` list. Lambda deletes the rest. A few details matter:
+
+- If the function **throws**, the whole batch still counts as failed. It has to catch the error and
+  report it.
+- An invalid response, such as an empty or unknown message ID, also fails the whole batch.
+- On a FIFO queue, stop at the first failure and return that message and every unprocessed message
+  after it, so the group stays in order.
+- With partial batch responses on, Lambda doesn't scale down polling when invocations report
+  failures, so expected failures don't slow down the rest of the queue.
+
+If `NumberOfMessagesDeleted` drops to zero or `ApproximateAgeOfOldestMessage` climbs sharply after
+you turn it on, the function is probably reporting failures incorrectly.
+
+## EC2 workers: scale on backlog per instance
+
+When the consumers are EC2 instances in an Auto Scaling group, the obvious metric is the queue
+length. The EC2 Auto Scaling docs advise against using it alone: a policy that targets only the
+number of messages doesn't account for how many instances are already working, so it can add more
+instances than needed while the queue drains.
+
+Instead, target-track **backlog per instance**:
+
+- **Backlog per instance** = messages available in the queue ÷ instances in the InService state.
+- **Target value** (acceptable backlog per instance) = the longest acceptable latency ÷ the average
+  time an instance takes to process one message.
+
+The docs' example: 10 instances, 1,500 messages waiting, 0.1 seconds per message and a 10-second
+acceptable latency. The target is 10 ÷ 0.1 = 100 messages per instance. The current backlog is
+1,500 ÷ 10 = 150 per instance, so the group scales out by 5 instances. Try other numbers:
+
+<BacklogCalculator />
+
+You don't need to publish a custom metric for this. A target tracking policy can use **metric
+math**: divide the queue's `ApproximateNumberOfMessagesVisible` (Sum, 1 minute) by the group's
+`GroupInServiceInstances` (Average, 1 minute).
+
+When the group scales in, any message an instance was working on returns to the queue for another
+instance. For long-running jobs, use **instance scale-in protection** so an instance isn't
+terminated in the middle of one.
+
+## Fair queues: protecting quiet tenants
+
+A multi-tenant queue has a specific failure mode. One tenant sends a burst, for example a bulk
+import, and its messages take up the consumers. Every other tenant's messages wait behind them,
+so their **dwell time** (from arrival to processing) climbs. This is the **noisy neighbor**
+problem.
+
+**Fair queues** fix it on a standard queue without any consumer changes. Producers set
+`MessageGroupId` to the tenant ID, and SQS watches how each tenant is using the consumers. It marks a
+tenant as a noisy neighbor when, approximately:
+
+- the tenant has more than **10%** of the queue's in-flight messages and at least **30** of its own
+  in flight, or
+- the tenant's recent share of total consumer processing time exceeds **10%**.
+
+From then on, consumers receive quiet tenants' messages first whenever any are waiting. The noisy
+tenant's messages aren't dropped or throttled; they wait longer until its backlog clears or nothing
+of its has been in flight for 5 minutes. Fair queues don't limit throughput or add API latency, and
+CloudWatch metrics such as `ApproximateNumberOfMessagesVisibleInQuietGroups` show the quiet tenants'
+backlog separately.
+
+The docs suggest fair queues when the queue is multi-tenant, high-throughput, and dwell time is part
+of your quality of service. Consumers also need enough concurrency for one tenant's share of in-flight
+messages to stand out.
+
+<Callout type="misconception">
+`MessageGroupId` means different things on the two queue types. On a FIFO queue it defines ordering
+and is required. On a standard queue it only identifies the tenant for fair queues and doesn't order
+anything.
+</Callout>
+
+<Callout type="exam">
+Lambda duplicates after a timeout change point to the 6× visibility timeout rule. One bad message
+making a whole batch retry points to `ReportBatchItemFailures`. "One queue's consumer starves other
+functions" points to maximum concurrency on the event source mapping. EC2 workers that over-scale
+on queue length point to target tracking on backlog per instance with metric math. And a shared
+queue where one tenant delays the others points to fair queues (`MessageGroupId` = tenant ID), not to
+a queue per tenant or a FIFO queue.
+</Callout>
+
+## Practice scenarios
+
+<ScenarioDrill drill="sqs-scaling" />
 
 ## Key terms
 
 <KeyTerms>
-  <Term name="Backlog per instance">Messages waiting in the queue divided by the number of running consumer instances.</Term>
+  <Term name="Event source mapping">The Lambda resource that polls a queue, batches messages and invokes a function with them.</Term>
+  <Term name="Partial batch response">A Lambda setting (ReportBatchItemFailures) that returns only the failed messages of a batch to the queue.</Term>
+  <Term name="Maximum concurrency">An event source mapping setting, from 2 to 1,000, that caps the concurrent invocations one SQS source can drive.</Term>
+  <Term name="Provisioned mode">Dedicated, pre-allocated pollers for an SQS event source mapping, for faster and higher scaling at extra cost.</Term>
+  <Term name="Backlog per instance">Messages waiting in the queue divided by the number of InService instances.</Term>
+  <Term name="Acceptable backlog per instance">The target tracking target: acceptable latency divided by the average processing time per message.</Term>
+  <Term name="Fair queues">Noisy-neighbor protection on a standard queue, using MessageGroupId as the tenant ID.</Term>
+  <Term name="Dwell time">The total time a message spends in a queue, from arrival to processing.</Term>
 </KeyTerms>
-
-<Callout type="note">This step is a draft.</Callout>

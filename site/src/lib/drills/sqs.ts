@@ -382,3 +382,156 @@ export const sqsDeadLetter: Drill = {
     },
   ],
 };
+
+export const sqsScaling: Drill = {
+  id: 'sqs-scaling',
+  questions: [
+    {
+      id: 'lambda-timeout',
+      prompt:
+        'A Lambda function consumes an SQS standard queue through an event source mapping. The team raises the function timeout from 30 seconds to 5 minutes for a slower downstream API and now sees many messages processed twice. The queue still has a 30-second visibility timeout. What should they change?',
+      options: [
+        {
+          id: 'six-times',
+          text: 'Raise the queue\u2019s visibility timeout to at least 30 minutes, six times the function timeout.',
+          explanation:
+            'Lambda recommends a queue visibility timeout of at least six times the function timeout (plus any batch window), so a batch stays hidden while it runs and while Lambda retries after throttling. Lambda only checks the function timeout against the visibility timeout when the mapping is created or updated, not when the function timeout changes, so this mismatch slipped through.',
+        },
+        {
+          id: 'reserved',
+          text: 'Add reserved concurrency to the function.',
+          explanation: 'Reserved concurrency sets aside capacity for the function. It doesn\u2019t stop a 30-second timeout from releasing messages during a 5-minute run.',
+        },
+        {
+          id: 'partial',
+          text: 'Enable partial batch responses.',
+          explanation:
+            'Partial batch responses stop successful messages in a failed batch from being retried. These messages aren\u2019t failing: they reappear because the timeout ends while the function is still working.',
+        },
+        {
+          id: 'batch-one',
+          text: 'Reduce the batch size to 1.',
+          explanation: 'A single message still takes up to 5 minutes, so it would still reappear after 30 seconds.',
+        },
+      ],
+      answer: 'six-times',
+    },
+    {
+      id: 'poison-batch',
+      prompt:
+        'A Lambda consumer receives batches of 10 messages. When one message in a batch is malformed, the function throws, and all 10 messages come back. Valid messages are reprocessed repeatedly and some reach the dead-letter queue. What is the best fix?',
+      options: [
+        {
+          id: 'report-failures',
+          text: 'Enable ReportBatchItemFailures and have the function return the IDs of only the failed messages in batchItemFailures.',
+          explanation:
+            'By default an error makes the whole batch visible again. With partial batch responses, only the messages listed in batchItemFailures return, so the valid ones are deleted. The function must catch the error rather than throw, because a thrown exception still fails the whole batch.',
+        },
+        {
+          id: 'batch-size-1',
+          text: 'Set the batch size to 1.',
+          explanation: 'This isolates the failure, but it multiplies the number of invocations and polls for every message. Partial batch responses fix the problem without giving up batching.',
+        },
+        {
+          id: 'max-receive-high',
+          text: 'Raise maxReceiveCount to 20.',
+          explanation: 'Valid messages would be retried even more times alongside the bad one before anything is dead-lettered.',
+        },
+        {
+          id: 'fifo',
+          text: 'Switch to a FIFO queue.',
+          explanation: 'Batches still fail as a whole by default on FIFO, and a failure also holds back later messages in the same group.',
+        },
+      ],
+      answer: 'report-failures',
+    },
+    {
+      id: 'max-concurrency',
+      prompt:
+        'During a backlog, the Lambda consumer of one SQS queue scales so far that other functions in the account are throttled. The team wants that queue to use at most 50 concurrent invocations. What should they configure?',
+      options: [
+        {
+          id: 'max-concurrency',
+          text: 'Set maximum concurrency to 50 on the queue\u2019s event source mapping, and keep the function\u2019s reserved concurrency (if any) at 50 or more.',
+          explanation:
+            'Maximum concurrency (2 to 1,000) limits how many concurrent invocations one SQS event source can drive, which is exactly what it\u2019s for. Lambda says not to set it higher than the function\u2019s reserved concurrency, or messages may be throttled.',
+        },
+        {
+          id: 'provisioned-concurrency',
+          text: 'Configure provisioned concurrency of 50 on the function.',
+          explanation:
+            'Provisioned concurrency keeps execution environments initialized to cut cold starts. It doesn\u2019t cap how far the event source mapping scales the function.',
+        },
+        {
+          id: 'provisioned',
+          text: 'Enable provisioned mode with a higher minimum number of event pollers.',
+          explanation: 'Provisioned mode is for scaling faster and higher. A larger minimum adds capacity rather than limiting it.',
+        },
+        {
+          id: 'batch-window',
+          text: 'Set the batch window to 300 seconds.',
+          explanation: 'A batch window only waits to gather larger batches. It delays processing without putting a ceiling on concurrency.',
+        },
+      ],
+      answer: 'max-concurrency',
+    },
+    {
+      id: 'backlog-metric',
+      prompt:
+        'An Auto Scaling group of EC2 workers drains an SQS queue. Each message takes about 2 seconds, and messages should wait no longer than 4 minutes. A target tracking policy on ApproximateNumberOfMessagesVisible keeps adding far more instances than needed while the queue drains. What should the architect change?',
+      options: [
+        {
+          id: 'backlog-per-instance',
+          text: 'Target-track backlog per instance (visible messages divided by InService instances, using metric math) with a target of 120.',
+          explanation:
+            'The target is acceptable latency \u00f7 processing time: 240 s \u00f7 2 s = 120 messages per instance. The EC2 Auto Scaling docs warn that a policy on queue length alone ignores how many instances are already running, so it can add more than needed while the queue drains. Metric math avoids publishing a custom metric.',
+        },
+        {
+          id: 'cpu',
+          text: 'Target-track average CPU utilization at 60%.',
+          explanation: 'CPU doesn\u2019t say how much work is waiting. Workers blocked on I/O can sit at low CPU while the backlog grows.',
+        },
+        {
+          id: 'queue-120',
+          text: 'Keep ApproximateNumberOfMessagesVisible but set its target to 120.',
+          explanation: 'It\u2019s still a queue-length metric, so it still doesn\u2019t account for the number of instances available.',
+        },
+        {
+          id: 'scheduled',
+          text: 'Replace target tracking with scheduled scaling at peak hours.',
+          explanation: 'A schedule can\u2019t react to an unexpected backlog, such as a flash sale.',
+        },
+      ],
+      answer: 'backlog-per-instance',
+    },
+    {
+      id: 'noisy-tenant',
+      prompt:
+        'A SaaS platform puts jobs for thousands of tenants on one SQS standard queue. When one tenant starts a bulk import, every other tenant\u2019s jobs wait minutes. The team wants to protect the other tenants with the least operational effort. What should they do?',
+      options: [
+        {
+          id: 'fair-queues',
+          text: 'Set MessageGroupId to the tenant ID on every message sent to the existing standard queue.',
+          explanation:
+            'That turns on fair queues. SQS detects a tenant with a disproportionate share of in-flight messages or processing time and delivers the other tenants\u2019 messages first, with no consumer changes and no throughput limit. The noisy tenant\u2019s messages aren\u2019t dropped; they just wait longer.',
+        },
+        {
+          id: 'queue-per-tenant',
+          text: 'Create a separate queue and consumer fleet for each tenant.',
+          explanation: 'Siloed queues isolate tenants, but managing thousands of queues and consumers is far more effort than setting one message attribute.',
+        },
+        {
+          id: 'fifo-tenant',
+          text: 'Move to a FIFO queue with MessageGroupId set to the tenant ID.',
+          explanation: 'FIFO would add strict per-tenant ordering that the jobs don\u2019t need, along with FIFO throughput limits, and requires creating a new queue.',
+        },
+        {
+          id: 'overscale',
+          text: 'Scale the consumer fleet high enough to absorb any tenant\u2019s burst.',
+          explanation: 'The SQS docs note that over-scaling consumers for every burst is impractical at high throughput, and new consumers take time to come online.',
+        },
+      ],
+      answer: 'fair-queues',
+    },
+  ],
+};
