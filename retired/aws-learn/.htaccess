@@ -1,0 +1,14 @@
+# The whole of studytrails.com/aws-learn/ after the first-generation beginner
+# journeys were taken down (2026-11-29). This file is the ONLY thing in the
+# server's public_html/aws-learn/ folder.
+#
+# Every /aws-learn URL temporarily (302) redirects to the studytrails.com home
+# page while the SA Pro rebuild is in progress at /aws-sa-pro/. When the new
+# site launches, decide what /aws-learn becomes (redirect to /aws-sa-pro/ or
+# delete the folder), then update or remove this file.
+#
+# Upload by hand (deploy.sh only publishes site/dist/ to /aws-sa-pro):
+#   rsync -az --delete --chmod=D755,F644 -e "ssh -p <port> -i <key>" \
+#     retired/aws-learn/ <user>@<host>:<public_html>/aws-learn/
+Options -Indexes
+RedirectMatch 302 ^/aws-learn(/.*)?$ https://www.studytrails.com/
