@@ -149,8 +149,7 @@ Verified against the docs on 2026-11-29. Re-verify at build time.
 - Access: IAM identity policies plus **queue (resource) policies**. Cross-account
   producers and consumers use queue policies, and SNS/S3/EventBridge delivering into
   SQS need one.
-- Private access from a VPC via an **interface VPC endpoint** (AWS PrivateLink). This
-  cross-links to the PrivateLink journey.
+- Private access from a VPC via an **interface VPC endpoint** (AWS PrivateLink).
 
 ## Page plan
 
@@ -168,10 +167,12 @@ Step order: 1 what-is-amazon-sqs, 2 standard-vs-fifo-queues, 3 visibility-timeou
 polling, 4 dead-letter-queues-and-retries, 5 scaling-sqs-consumers, 6 sqs-design-
 patterns. (6 steps + overview, the same shape as the other journeys.)
 
-**Cross-links** (only to journeys that exist, or the dist link test fails): Kinesis
-(step 6 comparison: `streams-vs-firehose`, `streams-shards-and-records`), PrivateLink
-(step 6 interface endpoint), S3 (step 1 Extended Client). SNS, EventBridge, Lambda and
-Step Functions are named in text but **not linked** until their journeys exist.
+**Cross-links:** none for now. The first-generation journeys (Kinesis, PrivateLink, S3
+and others) were removed for the SA Pro rebuild after this plan was written, and SQS is
+the only journey. Name related services in text but **don't link** them until their
+rebuilt journeys exist, or the dist link test fails. When they're rebuilt, add the
+links: Kinesis (step 6 comparison), PrivateLink (step 6 interface endpoint), S3 (step 1
+Extended Client), SNS/EventBridge/Lambda/Step Functions.
 
 ## New vs. reused components
 
@@ -179,7 +180,7 @@ Step Functions are named in text but **not linked** until their journeys exist.
 |---|---|---|
 | JourneyMap, Callout, KeyTerms, Figure, Tabs/TabPanel, Stepper, Diagram, ServiceNode, Arrow, StepLink, Term | **reuse** | — |
 | `Callout type="exam"` | **kit change** | Add `'exam'` to `CalloutType` with its own token triple (`--c-exam-fg/-bg/-border`, AA contrast). Default title "Exam angle". Reusable by every later SA Pro journey |
-| ScenarioDrill | **new, reusable kit** | A generic multiple-choice scenario: prompt, 4 options, one correct, an explanation for each option. Data passed per page (a `drill` id pointing at `lib/drills/sqs-*.ts`) so later journeys reuse it. No-JS fallback = every question with the answer and all explanations. With JS = pick an option, reveal its explanation plus the right answer, keep a score in aria-live. Pure scoring lib unit-tested. It doesn't replace the existing sorters (leave them untouched) |
+| ScenarioDrill | **new, reusable kit** | A generic multiple-choice scenario: prompt, 4 options, one correct, an explanation for each option. Data passed per page (a `drill` id pointing at `lib/drills/sqs-*.ts`) so later journeys reuse it. No-JS fallback = every question with the answer and all explanations. With JS = pick an option, reveal its explanation plus the right answer, keep a score in aria-live. Pure scoring lib unit-tested |
 | VisibilityTimeline | **new** | Pure lib: given processing time, visibility timeout and heartbeat on/off, produce the event sequence (received, invisible until t, reappears, received by worker B, duplicate). Unit-tested. Static fallback = a table of two preset cases (timeout > processing, timeout < processing) |
 | BacklogCalculator | **new** | Pure lib implementing the Auto Scaling backlog-per-instance math. Unit-test that the docs example (1500/10/0.1/10) → target 100, backlog 150, +5. Static fallback = the worked example |
 | QueueFlow, OrderingDemo, RedriveFlow, fan-out diagram | **inline MDX** | Composed from Diagram/ServiceNode/Arrow/Stepper, as the earlier journeys do. No new files |
@@ -189,7 +190,8 @@ Commit locally after each task (`feat(sqs): …`, kit changes as `feat(kit): …
 `cd site && npm run verify` before every commit. Don't push or deploy until reviewed.
 
 Hardcoded tests that break when the journey is added: `site/tests-dist/site.test.ts`
-page list (add the 7 sqs paths) and the Pagefind `withBody` count (**49 → 56**). The
+page list (add the 7 sqs paths) and the Pagefind `withBody` count (49 → 56 at the time;
+it's **7** since the old journeys were removed). The
 unit fixture `site/tests/journey.test.ts` builds its own `Service[]`, so it's only
 affected if it asserts on `CATEGORIES`.
 
@@ -213,7 +215,7 @@ affected if it asserts on `CATEGORIES`.
 ### Task 3: Steps 1–2 (what-is, standard vs FIFO)
 - Content, QueueFlow and OrderingDemo inline, and the throughput table (Region-dependent
   high-throughput figures, see the doc-inconsistency note). Step 2 gets a ScenarioDrill.
-- Cross-link S3 (step 1).
+- No cross-links yet (see Cross-links above).
 
 ### Task 4: Steps 3–4 (visibility timeout, DLQs)
 - Build **VisibilityTimeline** (recipe + test). RedriveFlow inline. ScenarioDrills.
@@ -225,7 +227,7 @@ affected if it asserts on `CATEGORIES`.
 ### Task 6: Step 6 and overview
 - Comparison table, fan-out diagram, security section (re-verify the SSE and queue
   policy facts first), and the larger cross-journey ScenarioDrill. Where to go next
-  (Kinesis, PrivateLink only). Real `index.mdx` copy that names the SAP-C03 skills it
+  names the related services in text, unlinked. Real `index.mdx` copy that names the SAP-C03 skills it
   covers.
 - Full verify plus Playwright/axe.
 
