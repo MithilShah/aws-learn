@@ -1,0 +1,15 @@
+/**
+ * Registry of <ScenarioDrill> question sets, looked up by id from MDX:
+ *   <ScenarioDrill drill="kit-demo" />
+ * Add a journey's drills in their own file (e.g. drills/sqs.ts) and list them
+ * here. Every drill is validated by tests/scenario-drill.test.ts, and the
+ * component refuses to build with an unknown id or an invalid drill.
+ */
+import type { Drill } from '../scenario-drill';
+import { kitDemo } from './kit-demo';
+
+export const drills: readonly Drill[] = [kitDemo];
+
+export function getDrill(id: string): Drill | undefined {
+  return drills.find((d) => d.id === id);
+}

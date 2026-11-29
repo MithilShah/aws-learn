@@ -10,6 +10,7 @@ import Figure from './Figure.astro';
 import KeyPrefixExplorer from './KeyPrefixExplorer.astro';
 import KeyTerms from './KeyTerms.astro';
 import RuleSimulator from './RuleSimulator.astro';
+import ScenarioDrill from './ScenarioDrill.astro';
 import ScanCostExplorer from './ScanCostExplorer.astro';
 import ServiceNode from './ServiceNode.astro';
 import ServiceSorter from './ServiceSorter.astro';
@@ -34,6 +35,7 @@ export const mdxComponents = {
   KeyPrefixExplorer,
   KeyTerms,
   RuleSimulator,
+  ScenarioDrill,
   ScanCostExplorer,
   ServiceNode,
   ServiceSorter,

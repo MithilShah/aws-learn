@@ -1,0 +1,136 @@
+---
+// Exam-style scenario questions: read a scenario, pick one of two to five
+// options, then see why every option is right or wrong. Without JavaScript it
+// shows each question with the correct answer marked and every explanation,
+// so the page is complete for search engines and readers without JS. With
+// JavaScript (src/scripts/scenario-drill.ts) the options become buttons, the
+// explanations stay hidden until the reader answers, each question takes one
+// answer, and a live region keeps score.
+//   <ScenarioDrill drill="kit-demo" />  (question sets live in lib/drills/)
+// Use each drill at most once per page: element ids derive from the drill id.
+import { getDrill } from '../../lib/drills';
+import { optionLetter, validateDrill } from '../../lib/scenario-drill';
+
+interface Props {
+  /** Id of a question set registered in lib/drills/index.ts. */
+  drill: string;
+}
+
+const drill = getDrill(Astro.props.drill);
+if (!drill) throw new Error(`<ScenarioDrill>: no drill with id "${Astro.props.drill}"`);
+const errors = validateDrill(drill);
+if (errors.length) throw new Error(`<ScenarioDrill>: invalid drill\n${errors.join('\n')}`);
+
+const promptId = (qId: string) => `drill-${drill.id}-${qId}`;
+---
+<div class="drill" data-scenario-drill>
+  <noscript>
+    <p class="drill-note">Each question shows the correct answer and why every option is right or wrong. With JavaScript, you answer first and keep score.</p>
+  </noscript>
+
+  <ol class="drill-list">
+    {drill.questions.map((q, qi) => {
+      const answerIndex = q.options.findIndex((o) => o.id === q.answer);
+      return (
+        <li class="drill-q" data-drill-q data-answer={q.answer} data-answer-letter={optionLetter(answerIndex)}>
+          <p class="drill-prompt" id={promptId(q.id)}>
+            <span class="drill-qnum">Question {qi + 1}.</span> {q.prompt}
+          </p>
+          <ul class="drill-options" role="list" aria-labelledby={promptId(q.id)}>
+            {q.options.map((o, oi) => {
+              const isAnswer = o.id === q.answer;
+              return (
+                <li class:list={['drill-option', { 'is-answer': isAnswer }]} data-drill-option={o.id} data-letter={optionLetter(oi)}>
+                  <span class="drill-option-text" data-drill-text>
+                    <span class="drill-letter">{optionLetter(oi)}</span>
+                    <span>{o.text}</span>
+                  </span>
+                  <p class="drill-why" data-drill-why>
+                    <strong class="drill-verdict">{isAnswer ? 'Correct answer.' : 'Incorrect.'}</strong> {o.explanation}
+                  </p>
+                </li>
+              );
+            })}
+          </ul>
+          <p class="drill-result" data-drill-result hidden></p>
+        </li>
+      );
+    })}
+  </ol>
+
+  <div class="drill-footer" data-drill-footer hidden>
+    <p class="drill-score" data-drill-score aria-live="polite"></p>
+    <button type="button" class="drill-reset" data-drill-reset>Start over</button>
+  </div>
+</div>
+
+<script>
+  import '../../scripts/scenario-drill';
+</script>
+
+<style>
+  .drill { margin: 24px 0; }
+  .drill-note { font-size: 14.5px; color: var(--ink-3); margin: 0 0 10px; }
+  .drill-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; }
+  .drill-q {
+    padding: 16px 18px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface);
+  }
+  .drill-prompt { margin: 0 0 12px; font-size: 15.5px; font-weight: 600; color: var(--ink); }
+  .drill-qnum { color: var(--w-violet); font-weight: 800; }
+  .drill-options { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  .drill-option { padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: #fff; }
+  .drill-option.is-answer { border-color: var(--c-compliant-border); background: var(--c-compliant-bg); }
+  .drill-option-text { display: flex; gap: 10px; align-items: baseline; font-size: 15px; color: var(--ink-2); }
+  .drill-letter { flex: none; font-weight: 800; color: var(--ink); }
+  .drill-why { margin: 6px 0 0 26px; font-size: 14.5px; color: var(--ink-3); }
+  .drill-verdict { color: var(--ink-2); }
+  .drill-option.is-answer .drill-verdict { color: var(--c-compliant-fg); }
+
+  /* Enhanced: options are buttons; explanations wait for an answer. */
+  :global(.drill.is-enhanced) .drill-option { padding: 0; border: 0; background: none; }
+  :global(.drill.is-enhanced) .drill-why { display: none; margin: 6px 12px 4px 38px; }
+  :global(.drill.is-enhanced) .drill-q.is-answered .drill-why { display: block; }
+  .drill-choice {
+    display: flex;
+    gap: 10px;
+    align-items: baseline;
+    width: 100%;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: #fff;
+    font: 15px/1.45 var(--font-sans);
+    color: var(--ink-2);
+    text-align: left;
+    cursor: pointer;
+  }
+  .drill-choice:hover:not([aria-disabled='true']) { border-color: var(--w-violet); }
+  .drill-choice[aria-disabled='true'] { cursor: default; }
+  :global(.drill.is-enhanced) .drill-option.is-answer { background: none; }
+  :global(.drill.is-enhanced) .drill-q:not(.is-answered) .drill-option.is-answer .drill-choice { border-color: var(--border); }
+  .drill-q.is-answered .drill-option.is-answer .drill-choice { border-color: var(--c-compliant-border); background: var(--c-compliant-bg); }
+  .drill-q.is-answered .drill-option.is-chosen:not(.is-answer) .drill-choice { border-color: var(--c-noncompliant-border); background: var(--c-noncompliant-bg); }
+  .drill-chosen-tag { margin-left: auto; flex: none; font-size: 13px; font-weight: 700; color: var(--ink-2); }
+
+  .drill-result { margin: 12px 0 0; font-size: 15px; font-weight: 700; }
+  .drill-result[hidden] { display: none; }
+  .drill-q.is-correct .drill-result { color: var(--c-compliant-fg); }
+  .drill-q.is-wrong .drill-result { color: var(--c-noncompliant-fg); }
+
+  .drill-footer { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 16px; }
+  .drill-footer[hidden] { display: none; }
+  .drill-score { margin: 0; font-size: 15.5px; font-weight: 700; color: var(--ink); }
+  .drill-reset {
+    padding: 7px 13px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: #fff;
+    font: 600 14px/1.2 var(--font-sans);
+    color: var(--ink-2);
+    cursor: pointer;
+  }
+  .drill-reset:hover { border-color: var(--w-violet); color: var(--w-violet); }
+</style>

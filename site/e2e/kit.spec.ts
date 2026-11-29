@@ -250,6 +250,57 @@ test.describe('service sorter', () => {
   });
 });
 
+test.describe('scenario drill', () => {
+  test('takes one answer per question, explains every option, keeps score and starts over', async ({ page }) => {
+    await page.goto(KIT);
+    const drill = page.locator('[data-scenario-drill]');
+    await expect(drill).toHaveClass(/is-enhanced/);
+    const first = drill.locator('[data-drill-q]').first();
+    // Explanations stay hidden until the reader answers.
+    await expect(first.locator('[data-drill-why]').first()).toBeHidden();
+
+    // Question 1 ("which IAM principal made the change?") is answered by CloudTrail (A).
+    await first.getByRole('button', { name: /AWS Config configuration timeline/ }).click();
+    await expect(first).toHaveClass(/is-wrong/);
+    await expect(first.locator('[data-drill-result]')).toHaveText('You chose B. The correct answer is A.');
+    await expect(first.locator('[data-drill-why]')).toHaveCount(4);
+    for (const why of await first.locator('[data-drill-why]').all()) await expect(why).toBeVisible();
+    await expect(drill.locator('[data-drill-score]')).toHaveText('Incorrect. The answer is A. 1 of 2 answered, 0 correct.');
+
+    // The question is locked: its options are aria-disabled and a further click changes nothing.
+    const other = first.getByRole('button', { name: /AWS CloudTrail event history/ });
+    await expect(other).toHaveAttribute('aria-disabled', 'true');
+    await other.dispatchEvent('click');
+    await expect(first).toHaveClass(/is-wrong/);
+    await expect(first.locator('[data-drill-result]')).toHaveText('You chose B. The correct answer is A.');
+
+    const second = drill.locator('[data-drill-q]').nth(1);
+    await second.getByRole('button', { name: /No\. A rule flags/ }).click();
+    await expect(second).toHaveClass(/is-correct/);
+    await expect(drill.locator('[data-drill-score]')).toHaveText('Correct. Finished: 1 of 2 correct.');
+
+    await drill.getByRole('button', { name: 'Start over' }).click();
+    await expect(first).not.toHaveClass(/is-answered/);
+    await expect(drill.locator('[data-drill-footer]')).toBeHidden();
+    await expect(first.locator('.drill-choice').first()).toBeFocused();
+  });
+
+  test('without JavaScript, shows every question with its answer and all explanations', async ({ browser }) => {
+    const page = await browser.newPage({ javaScriptEnabled: false });
+    await page.route('https://gc.zgo.at/**', (route) => route.fulfill({ body: '', contentType: 'application/javascript' }));
+    await page.goto(KIT);
+    const drill = page.locator('[data-scenario-drill]');
+    await expect(drill).not.toHaveClass(/is-enhanced/);
+    await expect(drill.locator('[data-drill-q]')).toHaveCount(2);
+    await expect(drill.locator('[data-drill-why]').first()).toBeVisible();
+    await expect(drill.locator('.drill-option.is-answer').first()).toContainText('Correct answer.');
+    // No option buttons, and the score footer (with its Start over button) stays hidden.
+    await expect(drill.locator('.drill-choice')).toHaveCount(0);
+    await expect(drill.locator('[data-drill-footer]')).toBeHidden();
+    await page.close();
+  });
+});
+
 test.describe('journey map', () => {
   const setProgress = async (page: import('@playwright/test').Page, done: string[]) => {
     await page.evaluate((d) => localStorage.setItem('st-aws:config', JSON.stringify({ v: 1, done: d })), done);

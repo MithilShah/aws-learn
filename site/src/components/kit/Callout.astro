@@ -1,11 +1,13 @@
 ---
-// A highlighted aside in the text: a tip, a note, or a common misconception.
+// A highlighted aside in the text: a tip, a note, a common misconception, or
+// an exam angle (what a certification exam tests on the topic).
 //   <Callout type="misconception">Rules don't block changes…</Callout>
-export type CalloutType = 'tip' | 'note' | 'misconception';
+//   <Callout type="exam">The usual wrong answer is…</Callout>
+export type CalloutType = 'tip' | 'note' | 'misconception' | 'exam';
 
 interface Props {
   type?: CalloutType;
-  /** Overrides the default label ('Tip', 'Note', 'Common misconception'). */
+  /** Overrides the default label ('Tip', 'Note', 'Common misconception', 'Exam angle'). */
   title?: string;
 }
 
@@ -13,6 +15,7 @@ const LABELS: Record<CalloutType, string> = {
   tip: 'Tip',
   note: 'Note',
   misconception: 'Common misconception',
+  exam: 'Exam angle',
 };
 
 const { type = 'note', title } = Astro.props;
@@ -34,6 +37,7 @@ const { type = 'note', title } = Astro.props;
   }
   .callout-tip { --callout-accent: var(--w-teal); --callout-bg: #f0fdfa; }
   .callout-misconception { --callout-accent: var(--w-orange); --callout-bg: #fff7ed; }
+  .callout-exam { --callout-accent: var(--w-violet); --callout-bg: #f5f3ff; }
   .callout-label {
     margin: 0 0 4px;
     font-size: 13px;
