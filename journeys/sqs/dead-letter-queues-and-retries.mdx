@@ -7,15 +7,140 @@ order: 4
 sources:
   - title: "Using dead-letter queues in Amazon SQS"
     url: https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-dead-letter-queues.html
+  - title: "Learn how to configure a dead-letter queue redrive in Amazon SQS"
+    url: https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-configure-dead-letter-queue-redrive.html
+  - title: "Creating alarms for dead-letter queues using Amazon CloudWatch"
+    url: https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/dead-letter-queues-alarms-cloudwatch.html
+  - title: "Amazon SQS visibility timeout"
+    url: https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-visibility-timeout.html
+  - title: "Creating and configuring an Amazon SQS event source mapping (AWS Lambda)"
+    url: https://docs.aws.amazon.com/lambda/latest/dg/services-sqs-configure.html
 lastVerified: 2026-11-29
 ---
 
-Placeholder. The full content for this step arrives in a later task.
+Step 3 showed that SQS retries a message automatically whenever its visibility timeout ends
+without a delete. That's exactly what you want for a temporary failure, such as a payment provider
+that's briefly unavailable. It's a problem for a message that can *never* succeed, such as an order
+with a malformed address that makes the worker throw an error every time. Left alone, that
+**poison message** is received, fails and reappears for as long as the queue keeps it, using up
+consumer time on every attempt.
+
+A **dead-letter queue (DLQ)** is where SQS moves such messages after a set number of attempts, so
+the rest of the queue keeps flowing and someone can look at what went wrong.
+
+## How a message ends up in a DLQ
+
+A DLQ is an ordinary SQS queue that you create first and then point a source queue at. The link is
+the source queue's **redrive policy**, which names the DLQ and sets **`maxReceiveCount`**: the
+number of times a consumer can receive a message before SQS moves it to the DLQ.
+
+<Figure
+  caption="A poison message: repeated failures, the dead-letter queue, an alarm, and a redrive once it's fixed"
+  description="Four boxes in two rows. Top left, the orders source queue; top right, the order workers, with an arrow from the queue to the workers labelled receive and fail. Directly below the source queue is the orders dead-letter queue, joined to it by two arrows: one pointing down, labelled moved (when the receive count passes maxReceiveCount), and a dashed one pointing back up, labelled redrive (after the fix). To the right of the dead-letter queue is a CloudWatch alarm, with an arrow from the dead-letter queue labelled messages visible."
+>
+  <Stepper
+    label="A poison message moving to a dead-letter queue and back"
+    stages={[
+      { title: 'The message keeps failing.', text: 'Workers receive the malformed order, throw an error and never delete it. After each visibility timeout it reappears, and its receive count goes up.' },
+      { title: 'SQS moves it to the DLQ.', text: 'When the receive count passes maxReceiveCount, SQS moves the message to the dead-letter queue. The rest of the orders keep flowing.' },
+      { title: 'An alarm fires.', text: 'A CloudWatch alarm on the DLQ\'s ApproximateNumberOfMessagesVisible metric tells the team that messages are failing.' },
+      { title: 'The team fixes the bug and redrives.', text: 'Once the worker can handle the message, a DLQ redrive moves it back to the source queue for another try.' },
+    ]}
+  >
+    <Diagram width={640} height={224} label="Source queue to workers (receive and fail); source queue down to the dead-letter queue (moved); dead-letter queue to a CloudWatch alarm; dead-letter queue back up to the source queue (redrive)">
+      <ServiceNode x={16} y={16} width={200} height={64} label="orders" sublabel="Source queue" tone="violet" stage="1 4" />
+      <Arrow from={[216, 48]} to={[424, 48]} label="receive and fail" stage="1" />
+      <ServiceNode x={424} y={16} width={200} height={64} label="Order workers" sublabel="Consumers" tone="teal" stage="1" />
+      <Arrow from={[64, 80]} to={[64, 144]} label="moved" stage="2" />
+      <Arrow from={[168, 144]} to={[168, 80]} label="redrive" stage="4" dashed />
+      <ServiceNode x={16} y={144} width={200} height={64} label="orders-dlq" sublabel="Dead-letter queue" tone="red" stage="2 3 4" />
+      <Arrow from={[216, 176]} to={[424, 176]} label="messages visible" stage="3" />
+      <ServiceNode x={424} y={144} width={200} height={64} label="CloudWatch alarm" sublabel="On the DLQ" tone="amber" stage="3" />
+    </Diagram>
+  </Stepper>
+</Figure>
+
+Choosing `maxReceiveCount` is a trade-off. Set it to 1 and a single temporary failure sends a
+healthy message to the DLQ. The docs say to set it high enough to allow sufficient retries, and
+when Lambda consumes the queue they recommend **at least 5**, so Lambda has a few chances to retry
+before a message is dead-lettered.
+
+<Callout type="misconception">
+A message in the DLQ isn't necessarily a bad message. Every redelivery increases the receive
+count, including the redeliveries caused by a visibility timeout that's shorter than the processing
+time (step 3). If that keeps happening, a perfectly valid order can reach `maxReceiveCount` and
+land in the DLQ. When a DLQ fills with messages that look fine, check the timeout first.
+</Callout>
+
+For standard queues with a `maxReceiveCount` above 3, SQS also moves a message that has been
+received 3 or more times without being deleted to the back of the queue.
+
+## The rules that shape a DLQ design
+
+- **Same account and Region.** A DLQ must be in the same AWS account and Region as its source
+  queue. You can't send failures from many accounts into one central DLQ.
+- **Who can use it.** The DLQ's **redrive allow policy** controls which source queues may target
+  it: all queues (the default), specific queues (`byQueue`, up to 10 source queue ARNs) or none
+  (`denyAll`).
+- **Retention runs from the original enqueue time** on standard queues. When a message moves to
+  the DLQ, its enqueue timestamp is unchanged. A message that spent 3 days in a source queue with
+  4-day retention has only 1 day left in a DLQ that also keeps messages for 4 days. The docs'
+  best practice is to give the DLQ a **longer** retention period than the source queue. On a FIFO
+  queue the timestamp resets when the message moves, so the full DLQ retention applies.
+- **Alert on it.** The docs recommend a CloudWatch alarm on the DLQ's
+  `ApproximateNumberOfMessagesVisible` metric. A DLQ nobody watches just postpones data loss until
+  the retention period ends.
+
+<Callout type="exam">
+On the exam, a DLQ question usually hides one of three traps. A DLQ whose retention period isn't
+longer than the source queue's loses messages early. A design that sends failures from many
+accounts into one DLQ isn't possible, because the DLQ must be in the source's account and Region.
+And a FIFO workload where the *exact order of operations* matters shouldn't have a DLQ at all.
+</Callout>
+
+## Dead-letter queues and FIFO order
+
+A DLQ takes a failed message out of its sequence. On a FIFO queue, that means the next messages in
+the same message group are processed without it. For most workloads that's acceptable. For some it
+isn't: the docs' example is an edit decision list for a video editor, where every edit depends on
+the ones before it. In that case the docs say **not** to use a DLQ with the FIFO queue, and to deal
+with failures in the consumer instead.
+
+## Redrive: moving messages back
+
+Once the cause is fixed, a **DLQ redrive** moves messages out of the DLQ for another attempt. You
+start it from the console or with the `StartMessageMoveTask` API (and track or cancel it with
+`ListMessageMoveTasks` and `CancelMessageMoveTask`).
+
+- **Destination.** By default messages go back to their source queue. You can choose another queue
+  instead, as long as it's the **same type**: a FIFO DLQ redrives only to a FIFO queue.
+- **Velocity.** *System optimized* moves messages as fast as SQS can. *Custom max velocity* caps the
+  rate, up to **500 messages per second**. The docs recommend starting low and ramping up while you
+  watch the source queue, so the redrive doesn't overwhelm your consumers.
+- **No editing.** SQS can't filter or modify messages during a redrive. If messages need fixing,
+  that has to happen in the consumer.
+- **Limits.** A redrive task can run for at most **36 hours**, and an account can have up to **100**
+  active redrive tasks.
+- **Redriven messages are new messages.** They get a new message ID and enqueue time, so their
+  retention period starts again. On a FIFO destination, they interleave with new messages that
+  producers send at the same time.
+
+To start a redrive, the caller needs `sqs:StartMessageMoveTask`, `sqs:ReceiveMessage`,
+`sqs:DeleteMessage` and `sqs:GetQueueAttributes` on the DLQ, and `sqs:SendMessage` on the
+destination. If the queues are encrypted, it also needs `kms:Decrypt` for the keys that encrypted
+the messages, and `kms:GenerateDataKey` and `kms:Decrypt` for the destination queue's key.
+
+## Practice scenarios
+
+<ScenarioDrill drill="sqs-dead-letter" />
 
 ## Key terms
 
 <KeyTerms>
   <Term name="Dead-letter queue">A queue that receives messages a source queue failed to process after a set number of receives.</Term>
+  <Term name="Poison message">A message that fails every time it's processed, for example because its content is malformed.</Term>
+  <Term name="Redrive policy">The source queue setting that names its dead-letter queue and sets maxReceiveCount.</Term>
+  <Term name="maxReceiveCount">How many times a message can be received from the source queue before SQS moves it to the dead-letter queue.</Term>
+  <Term name="Redrive allow policy">The dead-letter queue setting that controls which source queues may use it.</Term>
+  <Term name="DLQ redrive">A task that moves messages from a dead-letter queue back to their source queue, or to another queue of the same type.</Term>
 </KeyTerms>
-
-<Callout type="note">This step is a draft.</Callout>

@@ -7,15 +7,142 @@ order: 3
 sources:
   - title: "Amazon SQS visibility timeout"
     url: https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-visibility-timeout.html
+  - title: "DeleteMessage (Amazon SQS API Reference)"
+    url: https://docs.aws.amazon.com/AWSSimpleQueueService/latest/APIReference/API_DeleteMessage.html
+  - title: "Amazon SQS short and long polling"
+    url: https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-short-and-long-polling.html
+  - title: "Amazon SQS delay queues"
+    url: https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-delay-queues.html
+  - title: "Amazon SQS message quotas"
+    url: https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/quotas-messages.html
+  - title: "Amazon SQS FIFO queue quotas"
+    url: https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/quotas-fifo.html
 lastVerified: 2026-11-29
 ---
 
-Placeholder. The full content for this step arrives in a later task.
+Step 1 showed the short version of a message's life: send, receive, delete. This step looks at the
+part in the middle, between receive and delete, where most SQS design mistakes happen. It covers
+the **visibility timeout** that hides a message while a consumer works on it, what happens when the
+work takes longer than the timeout, and how consumers should poll.
+
+The running example is the order worker that charges a customer's card. Charging a card twice is
+exactly the failure this step teaches you to prevent.
+
+## Receive hides a message, delete removes it
+
+When a consumer receives a message, SQS doesn't remove it from the queue. It hides it from other
+consumers for the queue's **visibility timeout**: 30 seconds by default, configurable from 0
+seconds to 12 hours. A message in this state is **in flight**.
+
+The consumer has to call `DeleteMessage` before the timeout ends. To do that it uses the message's
+**receipt handle**, which SQS returns with each receive. Every receive of the same message gets a
+different receipt handle, and a delete must use the one from the **most recent** receive. If a
+consumer deletes with an old handle, the call succeeds but the message might not be deleted.
+
+If the timeout ends without a delete, because the worker crashed, hit an error or was simply too
+slow, the message becomes visible again and the same or another consumer can receive it. That's
+how SQS retries failed work without you writing any retry logic.
+
+## When work outlives the timeout
+
+The retry mechanism has a sharp edge. SQS can't tell a *crashed* worker from a *slow* one. If the
+order worker needs 45 seconds and the queue keeps the 30-second default, the message reappears
+while the first worker is still charging the card, and a second worker picks it up.
+
+Try it below. Change the processing time and the visibility timeout, and turn the heartbeat on and
+off.
+
+<VisibilityTimeline />
+
+The docs give a few rules for setting the timeout:
+
+- **Match the timeout to the processing time** your application typically needs to process and
+  delete a message. If you're unsure, start short (the docs suggest 2 minutes) and extend it.
+- **Extend it while you work.** For work whose length varies, have the consumer call
+  `ChangeMessageVisibility` periodically to push the timeout out, a pattern called a **heartbeat**.
+  The message stays hidden as long as the worker is alive, and comes back soon after it dies.
+- **Don't just set it very high.** A long timeout stops duplicates, but if a worker crashes its
+  message stays hidden for the whole timeout before anyone retries it.
+- **Release work you won't do.** Setting the visibility timeout of a received message to 0 makes it
+  available to other consumers immediately.
+
+<Callout type="note">
+The visibility timeout can't run past **12 hours from the first receive**, and extending it with
+`ChangeMessageVisibility` doesn't reset that limit. For work that needs longer, the docs recommend
+AWS Step Functions or breaking the task into smaller steps.
+</Callout>
+
+Even a perfect timeout isn't a guarantee on a standard queue: the docs say at-least-once delivery
+means a message can occasionally be delivered more than once within the visibility timeout. The
+timeout prevents the common duplicates. Idempotent consumers, from step 2, handle the rest.
+
+### In flight on a FIFO queue
+
+On a FIFO queue, while a message from a message group is in flight, SQS holds back the later
+messages in that group until it's deleted or its timeout ends. A slow message therefore delays its
+whole group, while other groups keep flowing. A timeout that's too short on FIFO causes the same
+redelivery as on a standard queue.
+
+### The in-flight limit
+
+A standard queue supports about **120,000** in-flight messages, and a FIFO queue 120,000. If a
+standard queue reaches the limit, short polling returns an `OverLimit` error, while long polling
+returns no new messages until some in-flight messages are deleted. A FIFO queue returns no error at
+the limit. Consumers that receive messages but forget to delete them can hit this.
+
+## Short polling and long polling
+
+Consumers ask for messages with `ReceiveMessage`, and the `WaitTimeSeconds` setting decides how
+SQS answers:
+
+- **Short polling** (`WaitTimeSeconds` = 0, the default) queries a **subset** of SQS's servers and
+  answers immediately, even if it found nothing. A single request can miss messages that exist,
+  which the docs call a *false empty response*. A later request returns them.
+- **Long polling** (`WaitTimeSeconds` from 1 to **20** seconds) queries **all** servers and waits
+  until at least one message is available or the wait time ends. It returns messages as soon as they
+  arrive, and it cuts both empty and false empty responses.
+
+You can turn on long polling per request, or for the whole queue with the
+`ReceiveMessageWaitTimeSeconds` attribute. Empty responses are still requests, which is why the
+docs say long polling can lower cost as well as latency.
+
+## Delaying delivery
+
+Sometimes a message shouldn't be available right away. SQS has two ways to postpone it, both up to
+**15 minutes**:
+
+- A **delay queue** hides every new message for the queue's delay period.
+- A **message timer** sets `DelaySeconds` on one message and overrides the queue's delay. FIFO
+  queues don't support per-message timers, only the queue-level delay.
+
+A delay and a visibility timeout both make a message unavailable for a while. The difference is
+when: a delay hides a message when it's *first added*, and the visibility timeout hides it only
+after it's *received*. Changing a standard queue's delay doesn't affect messages already in it,
+while on a FIFO queue the change applies to messages already in the queue.
+
+For anything further out than 15 minutes, the SQS docs point you to **Amazon EventBridge
+Scheduler**, which schedules one-time or recurring actions without that limit.
+
+<Callout type="exam">
+Duplicate processing on an otherwise healthy queue almost always means the visibility timeout is
+shorter than the processing time. The fix is a timeout matched to the work plus a heartbeat, not a
+FIFO queue and not a 12-hour timeout. "Too many empty responses" or "high request cost" means long
+polling. "Deliver this later" means a delay queue if it's 15 minutes or less, and EventBridge
+Scheduler beyond that. Work longer than 12 hours per message means Step Functions or smaller steps.
+</Callout>
+
+## Practice scenarios
+
+<ScenarioDrill drill="sqs-visibility" />
 
 ## Key terms
 
 <KeyTerms>
-  <Term name="Visibility timeout">How long a received message stays hidden from other consumers before it becomes visible again.</Term>
+  <Term name="Visibility timeout">How long a received message stays hidden from other consumers. 30 seconds by default, from 0 seconds to 12 hours.</Term>
+  <Term name="Receipt handle">The token SQS returns with each receive of a message. Delete the message with the handle from its most recent receive.</Term>
+  <Term name="Heartbeat">A consumer that calls ChangeMessageVisibility periodically to keep a message hidden while it's still working on it.</Term>
+  <Term name="Short polling">A receive that queries a subset of SQS servers and answers immediately, even with no messages. The default.</Term>
+  <Term name="Long polling">A receive that waits up to 20 seconds for a message and queries all servers, which cuts empty and false empty responses.</Term>
+  <Term name="Delay queue">A queue that hides each new message for up to 15 minutes before consumers can receive it.</Term>
+  <Term name="Message timer">A per-message delay of up to 15 minutes that overrides the queue's delay. Not supported on FIFO queues.</Term>
 </KeyTerms>
-
-<Callout type="note">This step is a draft.</Callout>
