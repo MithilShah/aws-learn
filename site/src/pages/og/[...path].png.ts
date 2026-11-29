@@ -5,7 +5,7 @@
 // Paths come from shareImagePath(), the same helper the pages use for
 // og:image, so the two can't drift apart.
 import type { APIRoute, GetStaticPaths } from 'astro';
-import { HUB_DESCRIPTION, HUB_TITLE, SECTION_NAME } from '../../data/site';
+import { HUB_DESCRIPTION, HUB_TITLE, LEVEL } from '../../data/site';
 import { getJourneys } from '../../lib/content';
 import { overviewPath, stepPath, stepSlug } from '../../lib/journey';
 import { renderCard, type CardInput } from '../../lib/og-card';
@@ -16,13 +16,14 @@ const param = (pagePath: string) => shareImagePath(pagePath).replace(/^og\//, ''
 
 export const getStaticPaths = (async () => {
   const paths: { params: { path: string }; props: CardInput }[] = [
-    { params: { path: param('') }, props: { eyebrow: SECTION_NAME, title: HUB_TITLE, summary: HUB_DESCRIPTION } },
+    // The hub's title is already the guide's name, so the eyebrow names the exam instead.
+    { params: { path: param('') }, props: { eyebrow: 'Free study guide · Exam SAP-C03', title: HUB_TITLE, summary: HUB_DESCRIPTION } },
   ];
   for (const { service, overview, steps } of await getJourneys()) {
     paths.push({
       params: { path: param(overviewPath(service.id)) },
       props: {
-        eyebrow: `${service.name} · Beginner journey`,
+        eyebrow: `${service.name} · ${LEVEL} journey`,
         title: overview.data.title,
         summary: overview.data.summary,
         steps: { total: steps.length },

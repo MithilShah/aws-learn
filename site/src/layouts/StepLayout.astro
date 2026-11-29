@@ -9,7 +9,7 @@ import Breadcrumbs, { type Crumb } from '../components/Breadcrumbs.astro';
 import PrevNext from '../components/PrevNext.astro';
 import Sidebar from '../components/Sidebar.astro';
 import Sources from '../components/Sources.astro';
-import { SECTION_NAME } from '../data/site';
+import { LEVEL, SECTION_NAME, SECTION_SHORT_NAME } from '../data/site';
 import type { JourneyEntry } from '../lib/content';
 import { neighbors, overviewPath, stepPath, stepSlug, stepNumber, type Journey } from '../lib/journey';
 import { breadcrumbList, course, shareImagePath, techArticle, type JsonLd, type NamedUrl } from '../lib/seo';
@@ -28,7 +28,7 @@ const { journey, entry, slug, headings = [] } = Astro.props;
 const { service, steps } = journey;
 const { title, navTitle, description, sources, lastVerified } = entry.data;
 
-const hub: Crumb = { label: SECTION_NAME, href: withBase() };
+const hub: Crumb = { label: SECTION_SHORT_NAME, href: withBase() };
 const crumbs: Crumb[] =
   slug === null
     ? [hub, { label: service.name }]
@@ -37,7 +37,7 @@ const crumbs: Crumb[] =
 const stepCount = `${steps.length} ${steps.length === 1 ? 'step' : 'steps'}`;
 const eyebrow =
   slug === null
-    ? `${service.name} · Beginner journey · ${stepCount}`
+    ? `${service.name} · ${LEVEL} journey · ${stepCount}`
     : `${service.name} · Step ${stepNumber(journey, slug)} of ${steps.length}`;
 
 const { prev, next } = neighbors(journey, slug);

@@ -35,7 +35,8 @@ const {
 
 // Astro.url.pathname already includes the base ('/aws/config/').
 const canonical = new URL(Astro.url.pathname, Astro.site).href;
-const fullTitle = title === SITE_NAME ? title : `${title} · ${SITE_NAME}`;
+// The hub's title is the guide's full name, which is too long to take the suffix.
+const fullTitle = title === SITE_NAME || title === HUB_TITLE ? title : `${title} · ${SITE_NAME}`;
 // Escape '<' so content can never close the <script> tag early.
 const jsonLdScripts = jsonLd.map((data) => JSON.stringify(data).replace(/</g, '\\u003c'));
 ---

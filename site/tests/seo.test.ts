@@ -14,14 +14,14 @@ describe('organization', () => {
 describe('breadcrumbList', () => {
   it('numbers items from 1 and ends with the current page', () => {
     const ld = breadcrumbList([
-      { name: 'AWS Learning Journeys', url: `${SITE}/aws-sa-pro/` },
+      { name: 'SA Pro Study Guide', url: `${SITE}/aws-sa-pro/` },
       { name: 'AWS Config', url: OVERVIEW },
       { name: 'How it works', url: STEP },
     ]);
     expect(ld['@context']).toBe('https://schema.org');
     expect(ld['@type']).toBe('BreadcrumbList');
     expect(ld.itemListElement).toEqual([
-      { '@type': 'ListItem', position: 1, name: 'AWS Learning Journeys', item: `${SITE}/aws-sa-pro/` },
+      { '@type': 'ListItem', position: 1, name: 'SA Pro Study Guide', item: `${SITE}/aws-sa-pro/` },
       { '@type': 'ListItem', position: 2, name: 'AWS Config', item: OVERVIEW },
       { '@type': 'ListItem', position: 3, name: 'How it works', item: STEP },
     ]);
@@ -40,7 +40,7 @@ describe('course', () => {
   const ld = course({
     siteOrigin: SITE,
     url: OVERVIEW,
-    name: 'AWS Config Tutorial for Beginners',
+    name: 'Amazon SQS Tutorial for Solutions Architects',
     description: 'Learn AWS Config step by step.',
     image: `${SITE}/aws-sa-pro/og/config.png`,
     about: 'AWS Config',
@@ -50,12 +50,12 @@ describe('course', () => {
     ],
   });
 
-  it('is a free beginner course from StudyTrails', () => {
+  it('is a free advanced course from StudyTrails', () => {
     expect(ld).toMatchObject({
       '@type': 'Course',
-      name: 'AWS Config Tutorial for Beginners',
+      name: 'Amazon SQS Tutorial for Solutions Architects',
       url: OVERVIEW,
-      educationalLevel: 'Beginner',
+      educationalLevel: 'Advanced',
       isAccessibleForFree: true,
       inLanguage: 'en',
       about: { '@type': 'Thing', name: 'AWS Config' },
@@ -81,17 +81,17 @@ describe('techArticle', () => {
     image: `${SITE}/aws-sa-pro/og/config/how-it-works.png`,
     dateModified: new Date('2026-09-29T00:00:00Z'),
     about: 'AWS Config',
-    course: { name: 'AWS Config Tutorial for Beginners', url: OVERVIEW },
+    course: { name: 'Amazon SQS Tutorial for Solutions Architects', url: OVERVIEW },
     citations: [{ name: 'How AWS Config Works', url: 'https://docs.aws.amazon.com/config/latest/developerguide/how-does-config-work.html' }],
   });
 
-  it('describes a beginner article that is part of the course', () => {
+  it('describes an expert-level article that is part of the course', () => {
     expect(ld).toMatchObject({
       '@type': 'TechArticle',
       headline: 'How AWS Config Works',
       url: STEP,
       mainEntityOfPage: STEP,
-      proficiencyLevel: 'Beginner',
+      proficiencyLevel: 'Expert',
       isPartOf: { '@type': 'Course', url: OVERVIEW },
       publisher: { '@type': 'Organization', name: 'StudyTrails' },
     });

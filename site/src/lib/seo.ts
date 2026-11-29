@@ -56,7 +56,7 @@ export interface CourseInput {
   steps: readonly NamedUrl[];
 }
 
-/** A journey overview: a free, self-paced beginner course. */
+/** A journey overview: a free, self-paced advanced course. */
 export function course(input: CourseInput): JsonLd {
   return {
     '@context': CONTEXT,
@@ -66,7 +66,7 @@ export function course(input: CourseInput): JsonLd {
     url: input.url,
     image: input.image,
     inLanguage: 'en',
-    educationalLevel: 'Beginner',
+    educationalLevel: 'Advanced',
     isAccessibleForFree: true,
     about: { '@type': 'Thing', name: input.about },
     provider: organization(input.siteOrigin),
@@ -100,7 +100,7 @@ export function techArticle(input: TechArticleInput): JsonLd {
     mainEntityOfPage: input.url,
     image: input.image,
     inLanguage: 'en',
-    proficiencyLevel: 'Beginner',
+    proficiencyLevel: 'Expert',
     dateModified: isoDate(input.dateModified),
     about: { '@type': 'Thing', name: input.about },
     isPartOf: { '@type': 'Course', name: input.course.name, url: input.course.url },

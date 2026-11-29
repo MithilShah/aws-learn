@@ -49,7 +49,7 @@ test.describe('navigation', () => {
     await expect(crumbs.locator('[aria-current="page"]')).toHaveText('Dead-letter queues');
     await crumbs.getByRole('link', { name: 'Amazon SQS' }).click();
     await expect(page).toHaveURL(at(OVERVIEW));
-    await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'AWS Learning Journeys' }).click();
+    await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'SA Pro Study Guide' }).click();
     await expect(page).toHaveURL(at('/aws-sa-pro/'));
   });
 

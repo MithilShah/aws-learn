@@ -1,7 +1,7 @@
 ---
 // /aws/ — hub page listing every service journey, grouped by category.
 import BaseLayout from '../layouts/BaseLayout.astro';
-import { HUB_DESCRIPTION, HUB_TITLE, SECTION_NAME } from '../data/site';
+import { HUB_DESCRIPTION, HUB_TITLE, LEVEL, SECTION_NAME } from '../data/site';
 import { CATEGORIES, type ServiceCategory } from '../data/services';
 import { getJourneys } from '../lib/content';
 import { overviewPath } from '../lib/journey';
@@ -22,8 +22,10 @@ const sections = CATEGORIES.map((category: ServiceCategory) => ({
   <article class="prose">
     <h1>{SECTION_NAME}</h1>
     <p class="lede">
-      Step-by-step, beginner-friendly guides to AWS services. Each journey explains one service
-      with interactive diagrams, and every fact is checked against the official AWS documentation.
+      In-depth journeys for the AWS Certified Solutions Architect - Professional (SAP-C03) exam,
+      one service at a time and in the order of the exam guide. Each journey uses exact limits and
+      trade-offs from the official AWS documentation, interactive diagrams, and practice scenarios
+      that explain every option.
     </p>
     {sections.map((section) => (
       <section class="journey-section">
@@ -33,7 +35,7 @@ const sections = CATEGORIES.map((category: ServiceCategory) => ({
             <li class="journey-card">
               <h3><a href={withBase(overviewPath(service.id))}>{service.name}</a></h3>
               <p>{overview.data.summary}</p>
-              <p class="journey-meta">Beginner · {steps.length} {steps.length === 1 ? 'step' : 'steps'}</p>
+              <p class="journey-meta">{LEVEL} · {steps.length} {steps.length === 1 ? 'step' : 'steps'}</p>
             </li>
           ))}
         </ul>
