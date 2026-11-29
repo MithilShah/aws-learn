@@ -5,17 +5,224 @@ description: "SQS architecture patterns for Solutions Architects: load leveling,
 summary: "The patterns SQS is built for, how to secure a queue, and how SQS compares with other messaging services."
 order: 6
 sources:
-  - title: "Amazon SQS queue types"
-    url: https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-queue-types.html
+  - title: "Amazon SQS FAQs"
+    url: https://aws.amazon.com/sqs/faqs/
+  - title: "What is Amazon Simple Queue Service?"
+    url: https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/welcome.html
+  - title: "Fanout Amazon SNS notifications to Amazon SQS queues for asynchronous processing"
+    url: https://docs.aws.amazon.com/sns/latest/dg/sns-sqs-as-subscriber.html
+  - title: "Subscribing an Amazon SQS queue to an Amazon SNS topic"
+    url: https://docs.aws.amazon.com/sns/latest/dg/subscribe-sqs-queue-to-sns-topic.html
+  - title: "Amazon SNS message filtering"
+    url: https://docs.aws.amazon.com/sns/latest/dg/sns-message-filtering.html
+  - title: "Amazon SNS raw message delivery"
+    url: https://docs.aws.amazon.com/sns/latest/dg/sns-large-payload-raw-message-delivery.html
+  - title: "Message ordering and deduplication strategies using Amazon SNS FIFO topics"
+    url: https://docs.aws.amazon.com/sns/latest/dg/sns-fifo-topics.html
+  - title: "Using Lambda with Amazon SQS"
+    url: https://docs.aws.amazon.com/lambda/latest/dg/with-sqs.html
+  - title: "What Is Amazon EventBridge?"
+    url: https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-what-is.html
+  - title: "Encryption at rest in Amazon SQS"
+    url: https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-server-side-encryption.html
+  - title: "Configuring server-side encryption for a queue using SQS-managed encryption keys"
+    url: https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-configure-sqs-sse-queue.html
+  - title: "Amazon SQS Key management"
+    url: https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-key-management.html
+  - title: "Internetwork traffic privacy in Amazon SQS"
+    url: https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-internetwork-traffic-privacy.html
+  - title: "Amazon SQS access policy examples"
+    url: https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-creating-custom-policies-access-policy-examples.html
 lastVerified: 2026-11-29
 ---
 
-Placeholder. The full content for this step arrives in a later task.
+The first five steps covered how a queue works. This one is about where it fits. On the Solutions
+Architect - Professional exam, SQS rarely appears on its own: it's one box in a larger design, and
+the question is whether it's the *right* box, how it connects to the others, and how it's secured.
+This step covers the main SQS patterns, how SQS compares with SNS, EventBridge and Kinesis, and the
+security and cost decisions that come with a queue.
+
+## How SQS compares with SNS, EventBridge and Kinesis
+
+These four services all move messages or events, and exam options often swap one for another.
+The deciding question is usually **who needs each message, and for how long**.
+
+| | Amazon SQS | Amazon SNS | Amazon EventBridge | Amazon Kinesis Data Streams |
+|---|---|---|---|---|
+| Model | Queue: consumers pull | Topic: SNS pushes to subscribers | Event bus: routes events to targets | Stream: consumers read records |
+| Who gets a message | One consumer processes it, then deletes it | Every subscriber gets a copy | Every target whose rule matches | Every consumer application reads every record |
+| Ordering | FIFO queues, per message group | FIFO topics, delivering to SQS FIFO queues | Ordered delivery on the newer Custom Event Bus | Within a partition key |
+| Keeping data | Until deleted, up to 14 days | Pushed on publish; FIFO topics can archive and replay | The newer Custom Event Bus can retain and replay events | Up to 365 days; new consumers can start later |
+| Typical use | Buffering, background jobs, work for a fleet | Notifying many systems at once | Routing events from AWS services, SaaS apps and your own apps | Real-time analytics, ordered processing, feeding a data lake |
+
+The SQS FAQ puts the SQS and Kinesis line plainly. Use **SQS** for point-to-point messaging between
+components, such as buffering requests, decoupling services and background jobs, when no other
+consumer application needs the same data. Use **Kinesis Data Streams** when more than one consumer
+application needs the same data, when the data also goes to a data lake, or when records must be
+processed in sequence within a partition key.
+
+<Callout type="note">
+Kinesis Data Streams now also has **queue consumers**: a consumer that receives a stream's records
+through a queue and processes each one independently, with delivery state, redelivery and
+dead-letter handling managed for it. It's a Kinesis feature, billed by Kinesis per GB received.
+It blurs the line for designs where one stream feeds both ordered and per-record consumers. If the
+data already lives in a stream, consider a queue consumer before adding a separate SQS queue.
+</Callout>
+
+EventBridge also offers **Pipes** for point-to-point integrations, with one source and one
+target, plus optional filtering, transformation and enrichment. An SQS queue can be a pipe's
+source, which is the usual answer when queue messages need to reach a target other than Lambda, or
+need enriching on the way.
+
+## Pattern: fan-out with SNS and SQS
+
+When several systems each need every event, a single queue doesn't work, because each message is
+consumed once. The standard answer is **fan-out**: publish the event to an SNS topic, and subscribe
+one SQS queue per consuming system.
+
+<Figure
+  caption="Fan-out: one order-placed event, three queues, three independent consumers"
+  description="The checkout service publishes an order-placed event to an Amazon SNS topic. Three SQS queues are subscribed to the topic: billing, shipping and analytics. The shipping subscription has a filter policy so it only receives orders with physical items. Each queue feeds its own consumer, so each system processes the event at its own pace and can be offline without losing events."
+>
+  <Diagram width={640} height={240} label="Checkout publishes to an SNS topic; the topic delivers to billing, shipping (filtered) and analytics queues, each with its own consumer">
+    <ServiceNode x={8} y={92} width={132} height={56} label="Checkout" sublabel="Publisher" tone="orange" />
+    <Arrow from={[140, 120]} to={[188, 120]} label="publish" />
+    <ServiceNode x={188} y={92} width={132} height={56} label="Amazon SNS" sublabel="order-placed" tone="pink" />
+    <Arrow from={[320, 112]} to={[372, 44]} />
+    <Arrow from={[320, 120]} to={[372, 120]} />
+    <Arrow from={[320, 128]} to={[372, 196]} />
+    <ServiceNode x={372} y={16} width={132} height={56} label="billing" sublabel="SQS queue" tone="violet" />
+    <ServiceNode x={372} y={92} width={132} height={56} label="shipping" sublabel="Filter: physical" tone="violet" />
+    <ServiceNode x={372} y={168} width={132} height={56} label="analytics" sublabel="SQS queue" tone="violet" />
+    <Arrow from={[504, 44]} to={[528, 44]} />
+    <Arrow from={[504, 120]} to={[528, 120]} />
+    <Arrow from={[504, 196]} to={[528, 196]} />
+    <ServiceNode x={528} y={16} width={104} height={56} label="Billing" sublabel="Consumer" tone="teal" />
+    <ServiceNode x={528} y={92} width={104} height={56} label="Shipping" sublabel="Consumer" tone="teal" />
+    <ServiceNode x={528} y={168} width={104} height={56} label="Analytics" sublabel="Consumer" tone="teal" />
+  </Diagram>
+</Figure>
+
+The combination works because each service covers the other's gap. SNS pushes each message to
+many subscribers at once, and SQS holds messages until a consumer is ready. The SQS docs recommend
+pairing them to prevent message loss when subscribers are offline. The producer only knows
+about the topic, so adding a fourth consumer means subscribing a fourth queue, with no change to
+the producer.
+
+Three details come up in designs:
+
+- **Permissions.** The queue's policy must allow the topic to call `sqs:SendMessage`, with
+  `sns.amazonaws.com` as the principal and an `aws:SourceArn` condition naming the topic to prevent
+  the confused-deputy problem. If someone other than the queue's owner subscribes a queue from
+  another account, the subscription must be confirmed.
+- **Filtering.** By default every subscriber gets every message. A **filter policy** on a
+  subscription, matching message attributes or the message body, delivers only the messages that
+  subscriber needs, like the shipping queue in the figure.
+- **Message format.** SNS wraps each message in a JSON envelope with the topic ARN, timestamp and
+  signature. **Raw message delivery** on the subscription sends just the original message. With raw
+  delivery to SQS, at most 10 message attributes are delivered, and SNS discards messages with more.
+
+## Pattern: load leveling and work distribution
+
+The patterns from earlier steps, in one place:
+
+- **Queue-based load leveling** (step 1): a queue in front of a slower backend absorbs bursts, and
+  consumers scale on the backlog (step 5).
+- **Work distribution**: a fleet of workers shares one standard queue. Each message goes to one
+  worker, the visibility timeout prevents parallel duplicates (step 3), and idempotent consumers
+  handle the rest (step 2).
+- **Ordered commands**: a FIFO queue with a message group per entity (step 2).
+- **Isolating failures**: a dead-letter queue with an alarm, and a redrive when the cause is fixed
+  (step 4).
+- **Multi-tenant fairness**: fair queues on a shared standard queue (step 5).
+
+## Securing a queue
+
+### Encryption
+
+- **In transit.** Use the HTTPS endpoints. Requests to encrypted queues must use HTTPS and Signature
+  Version 4, and VPC endpoints work only with HTTPS.
+- **At rest, SSE-SQS.** A new queue created without encryption attributes gets **SSE-SQS** by
+  default: AES-256 with keys that SQS manages, at no extra cost. Queues created through the HTTP
+  (non-TLS) endpoint don't.
+- **At rest, SSE-KMS.** Uses a key in AWS KMS: either the AWS managed key `alias/aws/sqs` or a
+  **customer managed key** whose policy you control and whose use you can audit. KMS calls cost
+  extra; the **data key reuse period** (60 seconds to 24 hours, 5 minutes by default) sets how long
+  SQS reuses a data key before calling KMS again.
+
+SSE encrypts the message **body** only. Queue names and attributes, message IDs, timestamps,
+message attributes and metrics aren't encrypted, so keep sensitive data out of message attributes.
+
+<Callout type="misconception">
+An encrypted queue doesn't automatically work with every AWS service that sends to it. For services
+such as SNS to deliver to an SSE-KMS queue, the docs say to use a **customer managed key** and grant
+the service `kms:GenerateDataKey` and `kms:Decrypt` in the key policy. The AWS managed key's policy
+can't be changed, so a queue encrypted with `alias/aws/sqs` can't accept those deliveries. The
+same key also can't be used when the queue triggers a Lambda function in another account.
+</Callout>
+
+### Access across accounts
+
+Access to a queue is controlled by **IAM identity policies** and the queue's own **access policy**
+(a resource policy). Within one account, an IAM policy is enough. Across accounts, both are needed:
+the queue's policy must allow the other account (or a role in it), and that account must grant the
+permission to its role with an IAM policy. AWS services that send to a queue, such as SNS, are
+allowed through the queue policy, as above.
+
+### Private access from a VPC
+
+To reach SQS from private subnets without an internet gateway, NAT or VPN, create an **interface
+VPC endpoint** for SQS (AWS PrivateLink) with private DNS enabled. Two policies control it:
+
+- An **endpoint policy** limits what can be done *through the endpoint*, such as only `SendMessage`
+  to one queue. It doesn't stop the same principals from calling SQS from outside the VPC.
+- A **queue policy** with a `Deny` on requests whose `aws:sourceVpce` isn't your endpoint makes the
+  queue reachable only through it. The docs warn that denying every action (`sqs:*`) this way also
+  blocks administrative calls from outside the endpoint, including changing the queue's
+  permissions. If you also use DLQ redrive, the policy needs an exception for SQS itself
+  (`aws:CalledViaLast` or `aws:ViaAWSService`), because the redrive runs outside your VPC.
+
+## Cost
+
+SQS charges per request, plus data transfer out of SQS, except to EC2 or Lambda in the same Region.
+Three habits keep the bill down:
+
+- **Batch.** `SendMessageBatch`, `DeleteMessageBatch` and `ChangeMessageVisibilityBatch` cost the
+  same as a single request, so batches of 10 cut request costs.
+- **Long-poll.** Empty receives are requests too, and long polling (step 3) cuts them.
+- **Mind KMS.** SSE-SQS has no extra charge. With SSE-KMS, a longer data key reuse period means
+  fewer KMS calls.
+
+<Callout type="exam">
+Map the requirement to the service before anything else: one consumer per message means SQS, every
+system needs a copy means SNS fanning out to SQS, routing AWS and SaaS events by content means
+EventBridge, and many readers with ordering or replay means Kinesis Data Streams. Then check the
+details that make options wrong: an SNS-to-SQS design with an AWS managed KMS key, a cross-account
+queue with permissions on only one side, a VPC endpoint policy expected to block access from
+outside the VPC, or a gateway endpoint for SQS.
+</Callout>
+
+## Practice scenarios
+
+These mix the whole journey's material with the patterns on this page.
+
+<ScenarioDrill drill="sqs-design" />
+
+## Where to go next
+
+This journey is part of a series built in the order of the AWS Certified Solutions Architect -
+Professional (SAP-C03) exam guide. SQS covers part of skill 1.1.1, event-driven messaging. The
+journeys that come next in that skill are **Amazon SNS** and **Amazon EventBridge**, then
+**AWS Step Functions** for durable workflows. They'll be linked here as they're published.
 
 ## Key terms
 
 <KeyTerms>
-  <Term name="Fan-out">Sending one event to several queues so each consumer gets its own copy.</Term>
+  <Term name="Fan-out">Publishing one event to an SNS topic so that every subscribed queue gets its own copy.</Term>
+  <Term name="Filter policy">An SNS subscription setting that delivers only messages whose attributes or body match it.</Term>
+  <Term name="Raw message delivery">An SNS subscription setting that delivers the original message without the SNS JSON envelope.</Term>
+  <Term name="SSE-SQS">Server-side encryption with keys managed by SQS. The default for new queues, at no extra cost.</Term>
+  <Term name="SSE-KMS">Server-side encryption with a key in AWS KMS, either the AWS managed key or a customer managed key.</Term>
+  <Term name="Queue access policy">The resource policy on a queue that grants other accounts and AWS services access to it.</Term>
+  <Term name="Interface VPC endpoint">A private connection from a VPC to SQS through AWS PrivateLink, with no internet gateway or NAT.</Term>
 </KeyTerms>
-
-<Callout type="note">This step is a draft.</Callout>

@@ -535,3 +535,158 @@ export const sqsScaling: Drill = {
     },
   ],
 };
+
+export const sqsDesign: Drill = {
+  id: 'sqs-design',
+  questions: [
+    {
+      id: 'fan-out',
+      prompt:
+        'When an order is placed, the billing, shipping and analytics systems each need the event. Each team runs its own consumers, which can be offline for hours during deployments, and shipping only cares about orders with physical items. The order service shouldn\u2019t change when a new consumer is added. What should the architect design?',
+      options: [
+        {
+          id: 'sns-sqs',
+          text: 'Publish to an Amazon SNS topic, subscribe one SQS queue per system, and give the shipping subscription a filter policy.',
+          explanation:
+            'This is the SNS-to-SQS fan-out pattern. Every subscribed queue gets its own copy, each queue holds messages while its consumers are offline, and a filter policy on the shipping subscription delivers only matching orders. New consumers just subscribe a new queue.',
+        },
+        {
+          id: 'one-queue',
+          text: 'Send every event to one SQS queue that all three systems poll.',
+          explanation: 'Each message in a queue is processed by one consumer and then deleted, so each event would reach only one of the three systems.',
+        },
+        {
+          id: 'three-sends',
+          text: 'Have the order service send each event to three SQS queues itself.',
+          explanation:
+            'This delivers copies, but it couples the order service to every consumer: adding one means changing and redeploying the producer, which the requirement rules out.',
+        },
+        {
+          id: 'fifo-groups',
+          text: 'Use one FIFO queue with a message group ID for each consuming system.',
+          explanation: 'Message groups order messages; they don\u2019t copy them. Each message is still received and deleted once.',
+        },
+      ],
+      answer: 'sns-sqs',
+    },
+    {
+      id: 'encrypted-fan-out',
+      prompt:
+        'An SNS topic is subscribed to an SQS queue that is encrypted with the AWS managed key alias/aws/sqs. The queue policy allows the topic to call sqs:SendMessage, but no messages arrive. Security requires KMS encryption with a key whose use the team controls. What should they do?',
+      options: [
+        {
+          id: 'cmk',
+          text: 'Encrypt the queue with a customer managed KMS key whose key policy allows sns.amazonaws.com to use kms:GenerateDataKey and kms:Decrypt.',
+          explanation:
+            'For AWS services that send to encrypted queues, the SQS docs say to create a customer managed key and grant the service kms:Decrypt and kms:GenerateDataKey in its key policy. The AWS managed key\u2019s policy can\u2019t be changed to allow that.',
+        },
+        {
+          id: 'edit-managed',
+          text: 'Add sns.amazonaws.com to the key policy of alias/aws/sqs.',
+          explanation: 'You can\u2019t modify the key policy of the AWS managed KMS key for Amazon SQS.',
+        },
+        {
+          id: 'raw',
+          text: 'Turn on raw message delivery for the subscription.',
+          explanation: 'Raw message delivery only strips the SNS JSON envelope. It has nothing to do with KMS permissions.',
+        },
+        {
+          id: 'iam-role',
+          text: 'Attach an IAM policy with kms:Decrypt to the IAM role of the queue\u2019s consumers.',
+          explanation:
+            'Consumers do need kms:Decrypt to read, but here the messages never arrive: it\u2019s SNS that can\u2019t encrypt them on send.',
+        },
+      ],
+      answer: 'cmk',
+    },
+    {
+      id: 'private-access',
+      prompt:
+        'EC2 instances in private subnets with no NAT gateway must send to an SQS queue, and the queue must reject requests that don\u2019t come through that VPC. What should the architect configure?',
+      options: [
+        {
+          id: 'interface-endpoint',
+          text: 'An interface VPC endpoint for SQS with private DNS, plus a queue policy that denies access unless the request comes through that endpoint.',
+          explanation:
+            'An interface endpoint (AWS PrivateLink) reaches SQS without an internet gateway, NAT or VPN. A deny statement in the queue policy for requests not from the endpoint, as in the SQS docs\u2019 example, enforces the "only from this VPC" rule.',
+        },
+        {
+          id: 'endpoint-policy-only',
+          text: 'An interface VPC endpoint for SQS with an endpoint policy that allows only this queue.',
+          explanation:
+            'The endpoint policy controls what can be done *through the endpoint*. The SQS docs note that principals can still call SQS from outside the VPC, so the queue needs its own deny.',
+        },
+        {
+          id: 'gateway',
+          text: 'A gateway VPC endpoint for SQS in the private subnets\u2019 route tables.',
+          explanation: 'The SQS docs connect a VPC to SQS through an interface VPC endpoint. Gateway endpoints serve Amazon S3 and DynamoDB.',
+        },
+        {
+          id: 'nat',
+          text: 'A NAT gateway, with security groups limited to the SQS endpoint.',
+          explanation: 'This sends traffic over the internet path and still lets callers outside the VPC reach the queue.',
+        },
+      ],
+      answer: 'interface-endpoint',
+    },
+    {
+      id: 'cross-account',
+      prompt:
+        'An application role in account A must send messages to a queue in account B. The queue uses SSE-SQS. What permissions are required?',
+      options: [
+        {
+          id: 'both',
+          text: 'A queue policy in account B that allows account A (or the role) sqs:SendMessage, and an IAM policy in account A that allows the role to send to the queue.',
+          explanation:
+            'Cross-account access to a queue needs both sides: the queue\u2019s resource policy must grant the other account, and that account must delegate the permission to its role with an identity policy.',
+        },
+        {
+          id: 'iam-only',
+          text: 'Only an IAM policy in account A that allows sqs:SendMessage on the queue\u2019s ARN.',
+          explanation: 'Account A can\u2019t grant itself access to account B\u2019s queue. The queue\u2019s own policy has to allow it.',
+        },
+        {
+          id: 'queue-only',
+          text: 'Only a queue policy in account B that allows account A.',
+          explanation:
+            'Granting an account in a resource policy doesn\u2019t give every principal in it access. An administrator in account A still has to delegate the permission to the role.',
+        },
+        {
+          id: 'kms',
+          text: 'A KMS key policy that allows the role kms:GenerateDataKey.',
+          explanation: 'SSE-SQS uses SQS-managed keys, so there\u2019s no KMS key policy involved. The question is about queue access.',
+        },
+      ],
+      answer: 'both',
+    },
+    {
+      id: 'sqs-or-kinesis',
+      prompt:
+        'A clickstream must feed three independent applications: a real-time dashboard, a fraud model and a loader for the data lake. Each must see every event for a user in order, and a new application should be able to read the last 7 days when it starts. Which service fits best?',
+      options: [
+        {
+          id: 'kinesis',
+          text: 'Amazon Kinesis Data Streams with the user ID as the partition key.',
+          explanation:
+            'AWS recommends Kinesis Data Streams when more than one application needs the same data, when data also goes to a data lake, or when records are processed in sequence within a partition key. Retention of up to 365 days lets a new consumer start later.',
+        },
+        {
+          id: 'fifo',
+          text: 'An SQS FIFO queue with the user ID as the message group ID.',
+          explanation: 'Each message is processed by one consumer and deleted, so three applications can\u2019t all read every event, and nothing can be replayed afterwards.',
+        },
+        {
+          id: 'sns-standard',
+          text: 'An SNS topic fanning out to three SQS standard queues.',
+          explanation: 'Each application would get a copy, but standard queues don\u2019t keep order, and a new application couldn\u2019t read events from before it subscribed.',
+        },
+        {
+          id: 'retention',
+          text: 'An SQS standard queue with 14-day retention.',
+          explanation: 'Retention keeps undeleted messages; it doesn\u2019t let several applications read the same message or replay deleted ones.',
+        },
+      ],
+      answer: 'kinesis',
+    },
+  ],
+};

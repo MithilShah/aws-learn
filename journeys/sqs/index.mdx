@@ -6,16 +6,46 @@ summary: "A six-step journey through Amazon SQS, from decoupling with a queue to
 sources:
   - title: "What is Amazon Simple Queue Service?"
     url: https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/welcome.html
+  - title: "AWS Certified Solutions Architect - Professional (SAP-C03) exam guide"
+    url: https://docs.aws.amazon.com/aws-certification/latest/solutions-architect-professional-03/solutions-architect-professional-03.html
+  - title: "Content Domain 1: Architecture Design and Implementation Built for the Cloud"
+    url: https://docs.aws.amazon.com/aws-certification/latest/solutions-architect-professional-03/solutions-architect-professional-03-domain1.html
 lastVerified: 2026-11-29
 ---
 
-Placeholder overview. The real copy arrives in a later task.
+**Amazon Simple Queue Service (Amazon SQS)** is AWS's fully managed message queue. It sits between
+the part of a system that asks for work and the part that does it, so the two can run, scale and
+fail independently.
+
+This journey covers SQS at the depth of the **AWS Certified Solutions Architect - Professional
+(SAP-C03)** exam. The exam guide's first skill, 1.1.1, asks you to "design event-driven
+architectures that use appropriate messaging patterns such as idempotency, ordering, and delivery
+guarantees," and names SQS FIFO and standard queues among its examples. The journey also touches
+skill 1.1.9 (auto scaling serverless and containerized consumers) and 1.1.13 (multi-tenant
+isolation).
+
+Across six steps you'll go from *what a queue gives you* and *standard vs FIFO queues*, through
+*the visibility timeout*, *dead-letter queues* and *scaling consumers*, to *where SQS fits next to
+SNS, EventBridge and Kinesis* and how to secure it. Every step uses exact limits from the AWS
+documentation and cites its sources. Most end with an **Exam angle** and a set of practice
+scenarios, where every option is explained, right or wrong.
+
+The running example is an online store's order pipeline: a checkout page that puts orders on a
+queue, and order workers that charge cards, reserve stock and send confirmations. Charging a card
+twice is the failure the journey keeps coming back to.
+
+<Callout type="note">
+Several AWS pages disagree with each other on SQS details, such as the FIFO high-throughput limits
+and the maximum message size. Where they do, the step says which page it follows and why. Check the
+current quota pages for your Region before you size a design.
+</Callout>
 
 ## Key terms
 
 <KeyTerms>
   <Term name="Amazon SQS">A fully managed message queuing service that lets one part of a system hand work to another without waiting for it.</Term>
   <Term name="Queue">A buffer that stores messages until a consumer receives and deletes them.</Term>
+  <Term name="Standard queue">A queue with nearly unlimited throughput, at-least-once delivery and best-effort ordering.</Term>
+  <Term name="FIFO queue">A queue with ordering within each message group and exactly-once processing.</Term>
+  <Term name="Dead-letter queue">A queue that receives messages a source queue failed to process after a set number of attempts.</Term>
 </KeyTerms>
-
-<Callout type="note">This journey is a draft. Content is being written step by step.</Callout>
