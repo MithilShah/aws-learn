@@ -1,9 +1,9 @@
-// The visual kit, exercised on the component gallery (/aws-learn/kit/components/,
+// The visual kit, exercised on the component gallery (/aws-sa-pro/kit/components/,
 // built because test:e2e sets BUILD_KIT=1) and the journey map on the overview.
 import { expect, test } from './fixtures';
 
-const KIT = '/aws-learn/kit/components/';
-const OVERVIEW = '/aws-learn/sqs/';
+const KIT = '/aws-sa-pro/kit/components/';
+const OVERVIEW = '/aws-sa-pro/sqs/';
 
 test.describe('tabs', () => {
   test('work with the mouse and the keyboard (WAI-ARIA tabs)', async ({ page }) => {
@@ -237,7 +237,7 @@ test.describe('journey map', () => {
     const cta = map(page).locator('[data-progress-continue]');
     await expect(cta).toContainText('Start here');
     await expect(cta).toContainText('Step 1: What is Amazon SQS?');
-    await expect(cta).toHaveAttribute('href', '/aws-learn/sqs/what-is-amazon-sqs/');
+    await expect(cta).toHaveAttribute('href', '/aws-sa-pro/sqs/what-is-amazon-sqs/');
     await expect(map(page).locator('.is-next')).toHaveCount(0);
     await expect(map(page).locator('.trail-stop')).toHaveCount(6);
   });
@@ -254,7 +254,7 @@ test.describe('journey map', () => {
     await expect(upNext.locator('[data-done-label]')).toHaveText('(up next)');
     const cta = map(page).locator('[data-progress-continue]');
     await expect(cta).toContainText('Continue where you left off');
-    await expect(cta).toHaveAttribute('href', '/aws-learn/sqs/standard-vs-fifo-queues/');
+    await expect(cta).toHaveAttribute('href', '/aws-sa-pro/sqs/standard-vs-fifo-queues/');
   });
 
   test('congratulates a reader who finished every step', async ({ page }) => {

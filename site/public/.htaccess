@@ -1,21 +1,13 @@
-# .htaccess for the AWS learning-journeys site at studytrails.com/aws-learn/.
+# .htaccess for the AWS learning-journeys site at studytrails.com/aws-sa-pro/.
 #
 # This file is copied verbatim into dist/ by Astro (anything in public/ is
-# published as-is) and uploaded to the /aws-learn folder on Bluehost. It applies
-# only within /aws-learn/ and does not affect the WordPress site at public_html/.
+# published as-is) and uploaded to the /aws-sa-pro folder on Bluehost. It applies
+# only within /aws-sa-pro/ and does not affect the WordPress site at public_html/.
 
 # Serve our own 404 page instead of letting WordPress handle missing URLs
-# under /aws-learn/. The path is absolute from the domain root (base is
-# /aws-learn).
-ErrorDocument 404 /aws-learn/404.html
-
-# Retired journeys. The first-generation journeys were removed to be rebuilt
-# at AWS Certified Solutions Architect - Professional depth. Until each one is
-# rebuilt, its old URLs go to the hub. The redirect is temporary (302) so that
-# browsers don't cache it: when a journey comes back at the same URL, delete
-# its id from this list (tests-dist/site.test.ts fails if a built page is
-# still redirected).
-RedirectMatch 302 ^/aws-learn/(config|s3|athena|kinesis|transit-gateway|privatelink|vpc)(/.*)?$ /aws-learn/
+# under /aws-sa-pro/. The path is absolute from the domain root (base is
+# /aws-sa-pro).
+ErrorDocument 404 /aws-sa-pro/404.html
 
 # No directory listings — a URL that maps to a folder without an index file
 # returns 404 rather than exposing a file list.

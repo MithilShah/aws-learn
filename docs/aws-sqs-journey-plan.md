@@ -1,7 +1,7 @@
 # Implementation Plan: Amazon SQS Journey
 
 ## Problem Statement
-Add an **Amazon SQS** journey to `studytrails.com/aws-learn/`. It's the first journey
+Add an **Amazon SQS** journey to `studytrails.com/aws-sa-pro/`. It's the first journey
 picked by following the **SAP-C03 exam guide** (the AWS Certified Solutions Architect -
 Professional exam in use from 2026-11-17). It covers Domain 1, Task 1.1, Skill 1.1.1:
 "Design event-driven architectures that use appropriate messaging patterns such as
@@ -38,7 +38,7 @@ The user asked for "a bit deeper" than the beginner journeys. Decisions:
   written from the docs, not copied from any exam or prep material.
 
 ## Requirements
-- URLs: `/aws-learn/sqs/` (overview) → `/aws-learn/sqs/<step>/`. Register as
+- URLs: `/aws-sa-pro/sqs/` (overview) → `/aws-sa-pro/sqs/<step>/`. Register as
   `{ id: 'sqs', name: 'Amazon SQS', category: 'Application Integration' }`.
 - **New hub category: `Application Integration`** (the AWS console's name for the group
   holding SQS, SNS, EventBridge, Step Functions). Append it to the `CATEGORIES` tuple

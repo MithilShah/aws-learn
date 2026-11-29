@@ -16,10 +16,10 @@ async function violations(page: Page): Promise<string[]> {
 }
 
 const PAGES = [
-  ['hub', '/aws-learn/'],
-  ['overview', '/aws-learn/sqs/'],
-  ['step', '/aws-learn/sqs/standard-vs-fifo-queues/'],
-  ['component kit', '/aws-learn/kit/components/'],
+  ['hub', '/aws-sa-pro/'],
+  ['overview', '/aws-sa-pro/sqs/'],
+  ['step', '/aws-sa-pro/sqs/standard-vs-fifo-queues/'],
+  ['component kit', '/aws-sa-pro/kit/components/'],
 ] as const;
 
 for (const [name, url] of PAGES) {
@@ -34,14 +34,14 @@ test.describe('404', () => {
   test.use({ expectedConsoleErrors: [/status of 404/] });
 
   test('404 page has no detectable accessibility violations', async ({ page }) => {
-    const response = await page.goto('/aws-learn/no-such-page/');
+    const response = await page.goto('/aws-sa-pro/no-such-page/');
     expect(response?.status()).toBe(404);
     expect(await violations(page)).toEqual([]);
   });
 });
 
 test('overview with progress (journey map states) has no violations', async ({ page }) => {
-  await page.goto('/aws-learn/sqs/');
+  await page.goto('/aws-sa-pro/sqs/');
   await page.evaluate(() =>
     localStorage.setItem('st-aws:sqs', JSON.stringify({ v: 1, done: ['what-is-amazon-sqs', 'standard-vs-fifo-queues'] })),
   );
@@ -51,7 +51,7 @@ test('overview with progress (journey map states) has no violations', async ({ p
 });
 
 test('kit with a tab and a stepper stage changed has no violations', async ({ page }) => {
-  await page.goto('/aws-learn/kit/components/');
+  await page.goto('/aws-sa-pro/kit/components/');
   await page.getByRole('tab', { name: 'Second panel' }).click();
   // Scope to the Stepper, so another component's Next button can't match.
   await page.getByRole('group', { name: 'Example walkthrough' }).getByRole('button', { name: 'Next' }).click();
@@ -59,7 +59,7 @@ test('kit with a tab and a stepper stage changed has no violations', async ({ pa
 });
 
 test('search results have no violations', async ({ page }) => {
-  await page.goto('/aws-learn/sqs/dead-letter-queues-and-retries/');
+  await page.goto('/aws-sa-pro/sqs/dead-letter-queues-and-retries/');
   await page.getByPlaceholder('Search the journeys').fill('message group');
   await expect(page.locator('.pagefind-ui__result-link').first()).toBeVisible();
   expect(await violations(page)).toEqual([]);
@@ -69,13 +69,13 @@ test.describe('mobile', () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
   test('step page with the menu open has no violations', async ({ page }) => {
-    await page.goto('/aws-learn/sqs/standard-vs-fifo-queues/');
+    await page.goto('/aws-sa-pro/sqs/standard-vs-fifo-queues/');
     await page.getByRole('button', { name: 'Menu' }).click();
     expect(await violations(page)).toEqual([]);
   });
 
   test('component kit (scrolling diagram) has no violations', async ({ page }) => {
-    await page.goto('/aws-learn/kit/components/');
+    await page.goto('/aws-sa-pro/kit/components/');
     await expect(page.locator('[data-diagram-frame][data-scrolls]')).toHaveCount(1);
     expect(await violations(page)).toEqual([]);
   });

@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 
-const OVERVIEW = '/aws-learn/sqs/';
+const OVERVIEW = '/aws-sa-pro/sqs/';
 const STEPS = [
   'what-is-amazon-sqs',
   'standard-vs-fifo-queues',
@@ -10,7 +10,7 @@ const STEPS = [
   'scaling-sqs-consumers',
   'sqs-design-patterns',
 ];
-const stepUrl = (slug: string) => `/aws-learn/sqs/${slug}/`;
+const stepUrl = (slug: string) => `/aws-sa-pro/sqs/${slug}/`;
 /** Matches a page URL, ignoring any #section the scroll-spy adds. */
 const at = (path: string) => new RegExp(`^http://localhost:\\d+${path.replace(/[/.]/g, '\\$&')}(#.*)?$`);
 
@@ -20,7 +20,7 @@ const sidebarStep = (page: Page, slug: string) => sidebar(page).locator(`[data-s
 
 test.describe('navigation', () => {
   test('hub → overview → every step with Next, then back with Previous', async ({ page }) => {
-    await page.goto('/aws-learn/');
+    await page.goto('/aws-sa-pro/');
     await page.getByRole('main').getByRole('link', { name: 'Amazon SQS' }).click();
     await expect(page).toHaveURL(at(OVERVIEW));
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Amazon SQS Tutorial for Solutions Architects');
@@ -50,7 +50,7 @@ test.describe('navigation', () => {
     await crumbs.getByRole('link', { name: 'Amazon SQS' }).click();
     await expect(page).toHaveURL(at(OVERVIEW));
     await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'AWS Learning Journeys' }).click();
-    await expect(page).toHaveURL(at('/aws-learn/'));
+    await expect(page).toHaveURL(at('/aws-sa-pro/'));
   });
 
   test('the sidebar lists every step and outlines the current one', async ({ page }) => {
@@ -121,7 +121,7 @@ test.describe('progress', () => {
 });
 
 test.describe('search', () => {
-  test('finds a step by its content and links under /aws-learn/', async ({ page }) => {
+  test('finds a step by its content and links under /aws-sa-pro/', async ({ page }) => {
     await page.goto(stepUrl('dead-letter-queues-and-retries'));
     await page.getByPlaceholder('Search the journeys').fill('message group');
 
@@ -130,10 +130,10 @@ test.describe('search', () => {
     // With a second journey published, the "Journey" filter panel appears.
     await expect(page.locator('.pagefind-ui__filter-panel')).toBeVisible();
     const hrefs = await results.evaluateAll((links) => links.map((a) => a.getAttribute('href') ?? ''));
-    expect(hrefs.some((href) => href.startsWith('/aws-learn/sqs/standard-vs-fifo-queues/'))).toBe(true);
-    for (const href of hrefs) expect(href).toMatch(/^\/aws-learn\/sqs\//);
+    expect(hrefs.some((href) => href.startsWith('/aws-sa-pro/sqs/standard-vs-fifo-queues/'))).toBe(true);
+    for (const href of hrefs) expect(href).toMatch(/^\/aws-sa-pro\/sqs\//);
 
-    await page.locator('.pagefind-ui__result-title .pagefind-ui__result-link[href="/aws-learn/sqs/standard-vs-fifo-queues/"]').click();
+    await page.locator('.pagefind-ui__result-title .pagefind-ui__result-link[href="/aws-sa-pro/sqs/standard-vs-fifo-queues/"]').click();
     await expect(page).toHaveURL(at(stepUrl('standard-vs-fifo-queues')));
   });
 });

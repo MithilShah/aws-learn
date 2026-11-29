@@ -10,12 +10,12 @@ import { beforeAll, describe, expect, it } from 'vitest';
 
 const DIST = fileURLToPath(new URL('../dist/', import.meta.url));
 const SITE = 'https://www.studytrails.com';
-const BASE = '/aws-learn/';
+const BASE = '/aws-sa-pro/';
 const GOATCOUNTER = 'https://studytrails.goatcounter.com/count';
 
 interface Page {
   file: string;
-  /** URL path, e.g. '/aws-learn/sqs/what-is-amazon-sqs/' or '/aws-learn/404.html'. */
+  /** URL path, e.g. '/aws-sa-pro/sqs/what-is-amazon-sqs/' or '/aws-sa-pro/404.html'. */
   path: string;
   root: HTMLElement;
   noindex: boolean;
@@ -80,15 +80,15 @@ describe('the build', () => {
     const paths = pages.map((p) => p.path).sort();
     expect(paths).toEqual(
       [
-        '/aws-learn/',
-        '/aws-learn/404.html',
-        '/aws-learn/sqs/',
-        '/aws-learn/sqs/what-is-amazon-sqs/',
-        '/aws-learn/sqs/standard-vs-fifo-queues/',
-        '/aws-learn/sqs/visibility-timeout-and-polling/',
-        '/aws-learn/sqs/dead-letter-queues-and-retries/',
-        '/aws-learn/sqs/scaling-sqs-consumers/',
-        '/aws-learn/sqs/sqs-design-patterns/',
+        '/aws-sa-pro/',
+        '/aws-sa-pro/404.html',
+        '/aws-sa-pro/sqs/',
+        '/aws-sa-pro/sqs/what-is-amazon-sqs/',
+        '/aws-sa-pro/sqs/standard-vs-fifo-queues/',
+        '/aws-sa-pro/sqs/visibility-timeout-and-polling/',
+        '/aws-sa-pro/sqs/dead-letter-queues-and-retries/',
+        '/aws-sa-pro/sqs/scaling-sqs-consumers/',
+        '/aws-sa-pro/sqs/sqs-design-patterns/',
       ].sort(),
     );
   });
@@ -195,7 +195,7 @@ describe('indexable pages', () => {
         expect(data['@context'], path).toBe('https://schema.org');
         expect(typeof data['@type'], path).toBe('string');
         // Every absolute URL under the site must be a page we built.
-        const urls = JSON.stringify(data).match(/https:\/\/www\.studytrails\.com\/aws-learn\/[^"]*/g) ?? [];
+        const urls = JSON.stringify(data).match(/https:\/\/www\.studytrails\.com\/aws-sa-pro\/[^"]*/g) ?? [];
         for (const url of urls) {
           expect(fileFor(new URL(url).pathname), `${path} JSON-LD -> ${url}`).not.toBeNull();
         }
@@ -208,17 +208,17 @@ describe('structured data by page type', () => {
   const types = (path: string) => byPath.get(path)!.jsonLd.map((d) => d['@type']);
 
   it('hub: an ItemList of journeys', () => {
-    expect(types('/aws-learn/')).toEqual(['ItemList']);
+    expect(types('/aws-sa-pro/')).toEqual(['ItemList']);
   });
 
   it('overview: a Course listing all six steps, plus breadcrumbs', () => {
-    expect(types('/aws-learn/sqs/')).toEqual(['Course', 'BreadcrumbList']);
-    const courseLd = byPath.get('/aws-learn/sqs/')!.jsonLd[0];
+    expect(types('/aws-sa-pro/sqs/')).toEqual(['Course', 'BreadcrumbList']);
+    const courseLd = byPath.get('/aws-sa-pro/sqs/')!.jsonLd[0];
     expect((courseLd.hasPart as unknown[]).length).toBe(6);
   });
 
   it('steps: a TechArticle with citations, plus a three-level breadcrumb', () => {
-    const steps = indexable.filter((p) => /^\/aws-learn\/sqs\/[^/]+\/$/.test(p.path));
+    const steps = indexable.filter((p) => /^\/aws-sa-pro\/sqs\/[^/]+\/$/.test(p.path));
     expect(steps.length).toBe(6);
     for (const { path, jsonLd } of steps) {
       expect(jsonLd.map((d) => d['@type']), path).toEqual(['TechArticle', 'BreadcrumbList']);
@@ -232,7 +232,7 @@ describe('structured data by page type', () => {
 
 describe('noindex pages', () => {
   it('the 404 page is noindex and has no canonical URL', () => {
-    const notFound = byPath.get('/aws-learn/404.html')!;
+    const notFound = byPath.get('/aws-sa-pro/404.html')!;
     expect(notFound.noindex).toBe(true);
     expect(notFound.root.querySelector('link[rel="canonical"]')).toBeNull();
   });
@@ -258,34 +258,5 @@ describe('search index', () => {
     const withBody = pages.filter((p) => p.root.querySelector('[data-pagefind-body]')).length;
     expect(withBody).toBe(7);
     expect(indexed).toBe(withBody);
-  });
-});
-
-describe('retired journeys', () => {
-  // The first-generation journeys were removed for an SA Pro-level rebuild.
-  // .htaccess sends their old URLs to the hub with a temporary (302) redirect
-  // until a replacement ships. Apache applies the redirect even when a real
-  // page exists, so a rebuilt journey must come off the list.
-  const htaccess = () => readFileSync(join(DIST, '.htaccess'), 'utf8');
-  const rule = () => {
-    const m = htaccess().match(/^RedirectMatch 302 (\S+) \/aws-learn\/$/m);
-    expect(m, 'RedirectMatch 302 rule in .htaccess').not.toBeNull();
-    return new RegExp(m![1]);
-  };
-
-  it('redirect every old journey URL to the hub', () => {
-    const re = rule();
-    for (const id of ['config', 's3', 'athena', 'kinesis', 'transit-gateway', 'privatelink', 'vpc']) {
-      expect(re.test(`/aws-learn/${id}/`), id).toBe(true);
-      expect(re.test(`/aws-learn/${id}`), id).toBe(true);
-      expect(re.test(`/aws-learn/${id}/some-step/`), id).toBe(true);
-    }
-  });
-
-  it('never redirect a page the site actually builds', () => {
-    const re = rule();
-    const shadowed = pages.map((p) => p.path).filter((path) => re.test(path));
-    expect(shadowed).toEqual([]);
-    expect(re.test('/aws-learn/sqs/'), 'a prefix like s3 must not catch sqs').toBe(false);
   });
 });

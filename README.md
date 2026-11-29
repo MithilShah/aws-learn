@@ -2,15 +2,14 @@
 
 Documentation-backed learning journeys for AWS services at the depth of the
 AWS Certified Solutions Architect - Professional exam (SAP-C03), published at
-**https://www.studytrails.com/aws-learn/**. Journeys are built in the order of
+**https://www.studytrails.com/aws-sa-pro/**. Journeys are built in the order of
 the exam guide, starting with **Amazon SQS**. The site is a static
-[Astro](https://astro.build) build served from a real `/aws-learn/` folder next
+[Astro](https://astro.build) build served from a real `/aws-sa-pro/` folder next
 to the WordPress site on Bluehost.
 
 The first-generation beginner journeys (Config, S3, Athena, Kinesis, Transit
-Gateway, PrivateLink, VPC) were removed for the rebuild. They remain in git
-history, and their old URLs redirect to the hub (see `site/public/.htaccess`).
-When one is rebuilt at the same URL, remove its id from that redirect.
+Gateway, PrivateLink, VPC) lived at `/aws-learn/`. They were retired for the
+SA Pro rebuild and remain in git history.
 
 ## Layout
 
@@ -27,8 +26,8 @@ Journey content lives in `journeys/`, *outside* the Astro project, so writing a
 page never means touching site code:
 
 ```
-journeys/<service>/index.mdx      ->  /aws-learn/<service>/           (overview)
-journeys/<service>/<step>.mdx     ->  /aws-learn/<service>/<step>/    (a step)
+journeys/<service>/index.mdx      ->  /aws-sa-pro/<service>/           (overview)
+journeys/<service>/<step>.mdx     ->  /aws-sa-pro/<service>/<step>/    (a step)
 ```
 
 ## Working on the site
@@ -126,13 +125,13 @@ Safety notes:
 - `deploy.sh` runs the unit tests, the type check and the dist/SEO checks
   **before** any upload, and aborts on failure.
 - rsync uses `--delete`, so `deploy.sh` **refuses to run unless `REMOTE_PATH`
-  ends in `/aws-learn`** — this prevents it from ever mirroring over the WordPress
+  ends in `/aws-sa-pro`** — this prevents it from ever mirroring over the WordPress
   site at `public_html/`.
-- `site/public/.htaccess` ships the `/aws-learn/` 404 page, disables directory
-  listings and sets cache headers. It only affects `/aws-learn/`.
-- Deploying touches the production site. The folder is `/aws-learn` (not
+- `site/public/.htaccess` ships the `/aws-sa-pro/` 404 page, disables directory
+  listings and sets cache headers. It only affects `/aws-sa-pro/`.
+- Deploying touches the production site. The folder is `/aws-sa-pro` (not
   `/aws`) because WordPress already has a post whose slug collides with `/aws`.
   Only run the live upload after the content is reviewed.
 
-After the first deploy, submit `https://www.studytrails.com/aws-learn/sitemap-index.xml`
+After the first deploy, submit `https://www.studytrails.com/aws-sa-pro/sitemap-index.xml`
 in Google Search Console (`robots.txt` belongs to WordPress).
