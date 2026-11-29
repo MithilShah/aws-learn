@@ -1,0 +1,83 @@
+---
+// The EC2 Auto Scaling "backlog per instance" calculation for queue workers:
+// target = acceptable latency ÷ processing time per message, backlog per
+// instance = visible messages ÷ InService instances, and the instance count
+// target tracking would aim for. Without JavaScript it shows the worked
+// example from the EC2 Auto Scaling User Guide (1,500 messages, 10 instances,
+// 0.1 s per message, 10 s latency). With JavaScript
+// (src/scripts/backlog-calculator.ts) the reader edits the four numbers and
+// the result updates; the summary is announced in a live region.
+//   <BacklogCalculator />  (self-contained; logic in lib/backlog-calculator)
+import { calculate, renderResult } from '../../lib/backlog-calculator';
+
+const example = { messages: 1500, instances: 10, secondsPerMessage: 0.1, acceptableLatency: 10 };
+const fields = [
+  { key: 'messages', label: 'Messages in the queue', min: 0, step: 1 },
+  { key: 'instances', label: 'InService instances', min: 0, step: 1 },
+  { key: 'secondsPerMessage', label: 'Processing time per message (seconds)', min: 0.01, step: 0.01 },
+  { key: 'acceptableLatency', label: 'Acceptable latency (seconds)', min: 0.01, step: 0.01 },
+] as const;
+---
+<div class="bc" data-backlog-calculator>
+  <div class="bc-fields" data-bc-fields hidden>
+    {fields.map((f) => (
+      <label class="bc-field">
+        <span class="bc-field-label">{f.label}</span>
+        <input type="number" inputmode="decimal" min={f.min} step={f.step} value={example[f.key]} data-bc-input={f.key} />
+      </label>
+    ))}
+  </div>
+  <p class="bc-case" data-bc-case>The worked example from the EC2 Auto Scaling User Guide: 1,500 messages, 10 instances, 0.1 s per message, 10 s acceptable latency.</p>
+  <div data-bc-output set:html={renderResult(calculate(example))} />
+  <p class="visually-hidden" data-bc-live aria-live="polite"></p>
+  <button type="button" class="bc-reset" data-bc-reset hidden>Reset to the docs example</button>
+</div>
+
+<script>
+  import '../../scripts/backlog-calculator';
+</script>
+
+<style>
+  .bc { margin: 24px 0; padding: 16px 18px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+  .bc-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; margin-bottom: 14px; }
+  @media (max-width: 480px) { .bc-fields { grid-template-columns: minmax(0, 1fr); } }
+  .bc-fields[hidden] { display: none; }
+  /* Labels can wrap to different heights; keep the inputs on one line. */
+  .bc-field { display: grid; grid-template-rows: 1fr auto; gap: 4px; align-items: end; }
+  .bc-field-label { font-size: 14px; font-weight: 600; color: var(--ink-2); }
+  .bc-field input {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    padding: 7px 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font: 15px/1.3 var(--font-sans);
+    color: var(--ink);
+    background: #fff;
+  }
+  .bc-case { margin: 0 0 10px; font-size: 14.5px; font-weight: 700; color: var(--ink-2); }
+  .bc-reset {
+    margin-top: 12px;
+    padding: 7px 13px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: #fff;
+    font: 600 14px/1.2 var(--font-sans);
+    color: var(--ink-2);
+    cursor: pointer;
+  }
+  .bc-reset[hidden] { display: none; }
+  .bc-reset:hover { border-color: var(--w-violet); color: var(--w-violet); }
+
+  /* The result is injected HTML (set:html / innerHTML), so it carries no
+     scope attribute: style it through :global() under .bc. */
+  .bc :global(.bc-table) { width: 100%; margin: 0 0 12px; border-collapse: collapse; font-size: 14.5px; }
+  .bc :global(.bc-table th),
+  .bc :global(.bc-table td) { padding: 8px 10px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+  .bc :global(.bc-table thead th) { font-size: 13px; color: var(--ink-3); }
+  .bc :global(.bc-table tbody th) { font-weight: 600; color: var(--ink-2); }
+  .bc :global(.bc-table td:last-child) { font-weight: 800; color: var(--ink); font-variant-numeric: tabular-nums; }
+  .bc :global(.bc-summary) { margin: 0; padding: 10px 12px; border-radius: 8px; font-size: 15px; font-weight: 700; color: var(--ink); background: var(--tint); }
+  .bc :global(.bc-impossible .bc-summary) { color: var(--c-noncompliant-fg); background: var(--c-noncompliant-bg); }
+</style>

@@ -273,6 +273,46 @@ test.describe('visibility timeline', () => {
   });
 });
 
+test.describe('backlog calculator', () => {
+  test('starts on the docs example and recalculates as the numbers change', async ({ page }) => {
+    await page.goto(KIT);
+    const bc = page.locator('[data-backlog-calculator]');
+    await expect(bc).toHaveClass(/is-enhanced/);
+    const summary = bc.locator('[data-bc-output] .bc-summary');
+    await expect(summary).toHaveText(
+      'The target is 100 messages per instance and backlog per instance is 150, so target tracking would scale out by 5 to 15 instances.',
+    );
+    // Every field is named by its label.
+    const messages = bc.getByRole('spinbutton', { name: 'Messages in the queue' });
+    await expect(bc.getByRole('spinbutton', { name: 'InService instances' })).toHaveValue('10');
+    await expect(bc.getByRole('spinbutton', { name: /Processing time per message/ })).toHaveValue('0.1');
+    await expect(bc.getByRole('spinbutton', { name: /Acceptable latency/ })).toHaveValue('10');
+
+    await messages.fill('300');
+    await expect(summary).toContainText('scale in by 7 to 3 instances');
+    await expect(bc.locator('[data-bc-live]')).toContainText('scale in by 7');
+
+    await bc.getByRole('spinbutton', { name: /Acceptable latency/ }).fill('0.05');
+    await expect(summary).toContainText('no number of instances can meet it');
+
+    await bc.getByRole('button', { name: 'Reset to the docs example' }).click();
+    await expect(summary).toContainText('scale out by 5 to 15 instances');
+    await expect(messages).toBeFocused();
+    // The injected result is styled.
+    await expect(bc.locator('.bc-table')).toHaveCSS('border-collapse', 'collapse');
+  });
+
+  test('without JavaScript, shows the worked example and no fields', async ({ browser }) => {
+    const page = await browser.newPage({ javaScriptEnabled: false });
+    await page.route('https://gc.zgo.at/**', (route) => route.fulfill({ body: '', contentType: 'application/javascript' }));
+    await page.goto(KIT);
+    const bc = page.locator('[data-backlog-calculator]');
+    await expect(bc.locator('[data-bc-fields]')).toBeHidden();
+    await expect(bc.locator('.bc-summary')).toContainText('scale out by 5 to 15 instances');
+    await page.close();
+  });
+});
+
 test.describe('journey map', () => {
   const setProgress = async (page: import('@playwright/test').Page, done: string[]) => {
     await page.evaluate((d) => localStorage.setItem('st-aws:sqs', JSON.stringify({ v: 1, done: d })), done);

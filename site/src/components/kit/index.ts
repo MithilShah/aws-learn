@@ -1,6 +1,7 @@
 // Components available in every journey MDX file without an import.
 // Pages render content with <Content components={mdxComponents} />.
 import Arrow from './Arrow.astro';
+import BacklogCalculator from './BacklogCalculator.astro';
 import Callout from './Callout.astro';
 import Diagram from './Diagram.astro';
 import Figure from './Figure.astro';
@@ -16,6 +17,7 @@ import VisibilityTimeline from './VisibilityTimeline.astro';
 
 export const mdxComponents = {
   Arrow,
+  BacklogCalculator,
   Callout,
   Diagram,
   Figure,
