@@ -9,6 +9,14 @@
 # /aws-sa-pro).
 ErrorDocument 404 /aws-sa-pro/404.html
 
+# Turn on the rewrite engine here (with no rules) so WordPress's rewrite rules
+# in public_html/.htaccess don't apply inside this folder. Without it, Apache
+# lets the parent's rules handle a missing URL: WordPress redirects it to the
+# apex domain and shows its own 404 page instead of ours.
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+</IfModule>
+
 # No directory listings — a URL that maps to a folder without an index file
 # returns 404 rather than exposing a file list.
 Options -Indexes
