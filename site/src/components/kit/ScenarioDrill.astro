@@ -93,7 +93,9 @@ const promptId = (qId: string) => `drill-${drill.id}-${qId}`;
   :global(.drill.is-enhanced) .drill-option { padding: 0; border: 0; background: none; }
   :global(.drill.is-enhanced) .drill-why { display: none; margin: 6px 12px 4px 38px; }
   :global(.drill.is-enhanced) .drill-q.is-answered .drill-why { display: block; }
-  .drill-choice {
+  /* .drill-choice and .drill-chosen-tag are created by the script, so they
+     don't carry Astro's scope attribute: style them through :global(). */
+  .drill-option :global(.drill-choice) {
     display: flex;
     gap: 10px;
     align-items: baseline;
@@ -107,13 +109,13 @@ const promptId = (qId: string) => `drill-${drill.id}-${qId}`;
     text-align: left;
     cursor: pointer;
   }
-  .drill-choice:hover:not([aria-disabled='true']) { border-color: var(--w-violet); }
-  .drill-choice[aria-disabled='true'] { cursor: default; }
+  .drill-option :global(.drill-choice:hover:not([aria-disabled='true'])) { border-color: var(--w-violet); }
+  .drill-option :global(.drill-choice[aria-disabled='true']) { cursor: default; }
   :global(.drill.is-enhanced) .drill-option.is-answer { background: none; }
-  :global(.drill.is-enhanced) .drill-q:not(.is-answered) .drill-option.is-answer .drill-choice { border-color: var(--border); }
-  .drill-q.is-answered .drill-option.is-answer .drill-choice { border-color: var(--c-compliant-border); background: var(--c-compliant-bg); }
-  .drill-q.is-answered .drill-option.is-chosen:not(.is-answer) .drill-choice { border-color: var(--c-noncompliant-border); background: var(--c-noncompliant-bg); }
-  .drill-chosen-tag { margin-left: auto; flex: none; font-size: 13px; font-weight: 700; color: var(--ink-2); }
+  :global(.drill.is-enhanced) .drill-q:not(.is-answered) .drill-option.is-answer :global(.drill-choice) { border-color: var(--border); }
+  .drill-q.is-answered .drill-option.is-answer :global(.drill-choice) { border-color: var(--c-compliant-border); background: var(--c-compliant-bg); }
+  .drill-q.is-answered .drill-option.is-chosen:not(.is-answer) :global(.drill-choice) { border-color: var(--c-noncompliant-border); background: var(--c-noncompliant-bg); }
+  .drill-option :global(.drill-chosen-tag) { margin-left: auto; flex: none; font-size: 13px; font-weight: 700; color: var(--ink-2); }
 
   .drill-result { margin: 12px 0 0; font-size: 15px; font-weight: 700; }
   .drill-result[hidden] { display: none; }

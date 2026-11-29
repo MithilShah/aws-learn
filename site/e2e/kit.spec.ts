@@ -180,6 +180,11 @@ test.describe('scenario drill', () => {
     const drill = page.locator('[data-scenario-drill]');
     await expect(drill).toHaveClass(/is-enhanced/);
     const first = drill.locator('[data-drill-q]').first();
+    // Option buttons are made by the script, so check the component's styles still reach them.
+    const choice = first.locator('.drill-choice').first();
+    await expect(choice).toHaveCSS('border-radius', '10px');
+    await expect(choice).toHaveCSS('text-align', 'left');
+    await expect(choice).toHaveCSS('display', 'flex');
     // Explanations stay hidden until the reader answers.
     await expect(first.locator('[data-drill-why]').first()).toBeHidden();
 

@@ -51,7 +51,7 @@ export const kitDemo: Drill = {
         {
           id: 'no',
           text: 'No. A rule flags the volume as non-compliant after it exists.',
-          explanation: 'Right: Config rules detect problems, they don\u2019t prevent changes. Remediation can fix the resource afterwards.',
+          explanation: 'Config rules detect problems, they don\u2019t prevent changes. Remediation can fix the resource afterwards.',
         },
       ],
       answer: 'no',
