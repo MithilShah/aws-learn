@@ -7,15 +7,180 @@ order: 2
 sources:
   - title: "Amazon SQS queue types"
     url: https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-queue-types.html
+  - title: "Amazon SQS at-least-once delivery"
+    url: https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/standard-queues-at-least-once-delivery.html
+  - title: "Exactly-once processing in Amazon SQS"
+    url: https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/FIFO-queues-exactly-once-processing.html
+  - title: "High throughput for FIFO queues in Amazon SQS"
+    url: https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/high-throughput-fifo.html
+  - title: "Enabling high throughput for FIFO queues in Amazon SQS"
+    url: https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/enable-high-throughput-fifo.html
+  - title: "Amazon SQS message quotas"
+    url: https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/quotas-messages.html
+  - title: "Amazon SQS FIFO queue quotas"
+    url: https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/quotas-fifo.html
+  - title: "Moving from a standard queue to a FIFO queue in Amazon SQS"
+    url: https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/FIFO-queues-moving.html
+  - title: "Amazon SQS visibility timeout"
+    url: https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-visibility-timeout.html
 lastVerified: 2026-11-29
 ---
 
-Placeholder. The full content for this step arrives in a later task.
+Every SQS queue is one of two types, chosen when you create it: **standard** or **FIFO**
+(first-in, first-out). The type decides three things an architect cares about: whether a message
+can arrive twice, whether messages arrive in order, and how much throughput the queue can take.
+You can't change the type later, so this is a decision to get right up front.
+
+The order pipeline from step 1 has both kinds of work. Generating a thumbnail for each product
+photo doesn't care about order. Updates to one customer's order (*placed*, *paid*, *cancelled*)
+must be applied in sequence, or a cancelled order could end up shipped.
+
+## Standard queues: at-least-once, best-effort order
+
+A standard queue trades guarantees for scale:
+
+- **Nearly unlimited throughput.** Standard queues support a very high, nearly unlimited number of
+  API calls per second for `SendMessage`, `ReceiveMessage` and `DeleteMessage`.
+- **At-least-once delivery.** Every message is delivered at least once, but occasionally more than
+  once. SQS keeps copies of each message on multiple servers. If one of them is unavailable when you
+  delete a message, its copy survives and can be delivered again.
+- **Best-effort ordering.** SQS tries to preserve the order messages were sent in, but doesn't
+  guarantee it, especially at high throughput or during failure recovery.
+
+Because duplicates are possible, the docs tell you to make standard queue consumers
+**idempotent**: processing the same message twice must leave the system in the same state as
+processing it once. For the order pipeline, the charge step records each order ID it has charged
+and skips any it has already seen.
+
+## FIFO queues: exactly-once, ordered within a message group
+
+A FIFO queue adds two guarantees, at the cost of a throughput ceiling:
+
+- **Ordering within a message group.** Every message must carry a `MessageGroupId`. Messages that
+  share a group ID are delivered in the order they were sent. Different groups are independent and
+  can be processed in parallel.
+- **Exactly-once processing.** FIFO queues don't introduce duplicates. If a producer retries
+  `SendMessage` within the **5-minute deduplication interval**, SQS drops the repeat. You either set
+  a `MessageDeduplicationId` on each message, or turn on **content-based deduplication**, which
+  uses a SHA-256 hash of the message *body* (not its attributes) as the ID.
+
+A FIFO queue's name must end in `.fifo`, and it supports only a queue-level delivery delay, not
+per-message delays.
+
+The message group is the unit of both ordering and parallelism. While a message from a group is
+in flight, SQS holds back the later messages in that same group until the first one is deleted or
+its visibility timeout expires. Other groups keep flowing. So the group ID should be the narrowest
+business key that needs ordering, such as the customer ID or the order ID, and there's no quota on
+the number of groups.
+
+<Figure
+  caption="The same six messages through a standard queue and a FIFO queue"
+  description="Three rows of small boxes. The top row is the order the producer sent six messages: A1, B1, A2, B2, A3, B3, where A and B are two customers. The middle row is one possible receive order from a standard queue: A2, A1, B1, B2, B1 again, A3, B3. A2 arrives before A1, and B1 arrives twice. The bottom row is the receive order from a FIFO queue with the customer ID as the message group ID: A1, B1, A2, A3, B2, B3. Each customer's messages stay in order and nothing repeats, while the two customers' messages interleave."
+>
+  <Stepper
+    label="Six messages through a standard queue and a FIFO queue"
+    stages={[
+      { title: 'The producer sends six messages.', text: 'A1, A2 and A3 are updates for customer A. B1, B2 and B3 are for customer B.' },
+      { title: 'A standard queue may reorder or repeat them.', text: 'Here A2 arrives before A1, and B1 is delivered twice. Both are allowed under best-effort ordering and at-least-once delivery.' },
+      { title: 'A FIFO queue keeps each group in order.', text: 'With the customer ID as the message group ID, A1, A2, A3 and B1, B2, B3 each arrive in sequence and exactly once. The two groups interleave freely.' },
+    ]}
+  >
+    <Diagram width={640} height={224} label="Sent order A1 B1 A2 B2 A3 B3; standard queue receive order A2 A1 B1 B2 B1 A3 B3; FIFO receive order A1 B1 A2 A3 B2 B3">
+      <ServiceNode x={8} y={16} width={150} height={48} label="Sent" sublabel="Producer order" tone="slate" stage="1" />
+      <ServiceNode x={170} y={16} width={56} height={48} label="A1" tone="teal" stage="1" />
+      <ServiceNode x={234} y={16} width={56} height={48} label="B1" tone="amber" stage="1" />
+      <ServiceNode x={298} y={16} width={56} height={48} label="A2" tone="teal" stage="1" />
+      <ServiceNode x={362} y={16} width={56} height={48} label="B2" tone="amber" stage="1" />
+      <ServiceNode x={426} y={16} width={56} height={48} label="A3" tone="teal" stage="1" />
+      <ServiceNode x={490} y={16} width={56} height={48} label="B3" tone="amber" stage="1" />
+
+      <ServiceNode x={8} y={88} width={150} height={48} label="Standard" sublabel="One possible result" tone="slate" stage="2" />
+      <ServiceNode x={170} y={88} width={56} height={48} label="A2" sublabel="early" tone="red" stage="2" />
+      <ServiceNode x={234} y={88} width={56} height={48} label="A1" tone="teal" stage="2" />
+      <ServiceNode x={298} y={88} width={56} height={48} label="B1" tone="amber" stage="2" />
+      <ServiceNode x={362} y={88} width={56} height={48} label="B2" tone="amber" stage="2" />
+      <ServiceNode x={426} y={88} width={56} height={48} label="B1" sublabel="again" tone="red" stage="2" />
+      <ServiceNode x={490} y={88} width={56} height={48} label="A3" tone="teal" stage="2" />
+      <ServiceNode x={554} y={88} width={56} height={48} label="B3" tone="amber" stage="2" />
+
+      <ServiceNode x={8} y={160} width={150} height={48} label="FIFO" sublabel="Group = customer" tone="slate" stage="3" />
+      <ServiceNode x={170} y={160} width={56} height={48} label="A1" tone="teal" stage="3" />
+      <ServiceNode x={234} y={160} width={56} height={48} label="B1" tone="amber" stage="3" />
+      <ServiceNode x={298} y={160} width={56} height={48} label="A2" tone="teal" stage="3" />
+      <ServiceNode x={362} y={160} width={56} height={48} label="A3" tone="teal" stage="3" />
+      <ServiceNode x={426} y={160} width={56} height={48} label="B2" tone="amber" stage="3" />
+      <ServiceNode x={490} y={160} width={56} height={48} label="B3" tone="amber" stage="3" />
+    </Diagram>
+  </Stepper>
+</Figure>
+
+<Callout type="misconception">
+"Exactly-once" doesn't mean a FIFO consumer can never see a message twice. It means the *queue*
+won't create duplicates or accept a retried send within the deduplication interval. If a consumer
+takes longer than the visibility timeout and doesn't delete the message, SQS makes it visible
+again and it's received a second time, on either queue type. Step 3 covers this.
+</Callout>
+
+## FIFO throughput and high throughput mode
+
+FIFO throughput limits are counted in API calls, not messages, and they depend on whether the queue
+uses **high throughput mode**:
+
+| FIFO mode | Without batching | With batches of 10 |
+|---|---|---|
+| Normal | **300** calls per second, per action | **3,000** messages per second, per action |
+| High throughput | Region-dependent, from 2,400 calls per second by default up to **70,000** in US East (N. Virginia), US West (Oregon) and Europe (Ireland) | 10 times the non-batched figure, up to **700,000** messages per second |
+
+You can turn on high throughput for a new or existing FIFO queue. Doing so sets **deduplication
+scope** to *message group* and the **FIFO throughput limit** to *per message group ID*. Both are
+required for the higher limits. Behind the scenes, SQS spreads a FIFO queue across **partitions**,
+choosing each message's partition by hashing its message group ID, and adds partitions as the
+request rate grows. That's why AWS recommends message group IDs with many distinct values: they
+spread messages evenly across the partitions.
+
+<Callout type="note">
+The AWS docs aren't consistent here. The queue types page still says high throughput mode scales
+to 30,000 transactions per second, while the message quotas page gives the Region-by-Region figures
+in the table above. This page follows the quotas page. Check it for your Region before you size a
+design.
+</Callout>
+
+## Choosing between them
+
+| | Standard | FIFO |
+|---|---|---|
+| Delivery | At least once; occasional duplicates | Exactly-once processing; no duplicates introduced |
+| Ordering | Best effort | Strict, within each message group |
+| Throughput | Nearly unlimited | 300 calls/s (3,000 messages/s batched), more with high throughput mode |
+| Consumer design | Must be idempotent | Choose a message group ID that spreads load |
+| Name | Any valid name | Must end in `.fifo` |
+| Delivery delay | Per queue or per message | Per queue only |
+| Good for | Background work behind fast user requests, spreading tasks across worker fleets, batching entries for later | Commands that must run in order, price or balance updates, account then enrollment flows |
+
+Moving an existing workload from standard to FIFO means creating a **new** FIFO queue (you can't
+convert one), adding a message group ID to every send, replacing per-message delays with a queue
+delay, and choosing a deduplication method.
+
+<Callout type="exam">
+"Order matters" plus "no duplicates" points to FIFO, and the real question is usually the message
+group ID. The trap answers are a single group ID for every message, which serializes the whole
+queue, and a `MessageGroupId` on a *standard* queue, which turns on fair queues (step 5) but never
+orders anything. If the scenario stresses very high or unpredictable throughput and can tolerate a
+repeat, pick a standard queue with idempotent consumers.
+</Callout>
+
+## Practice scenarios
+
+<ScenarioDrill drill="sqs-standard-vs-fifo" />
 
 ## Key terms
 
 <KeyTerms>
-  <Term name="Message group ID">The FIFO attribute that defines which messages must stay in order relative to each other.</Term>
+  <Term name="Standard queue">An SQS queue with nearly unlimited throughput, at-least-once delivery and best-effort ordering.</Term>
+  <Term name="FIFO queue">An SQS queue that delivers messages in order within each message group and doesn't introduce duplicates. Its name ends in .fifo.</Term>
+  <Term name="Message group ID">The FIFO attribute that defines which messages must stay in order relative to each other. Different groups are processed in parallel.</Term>
+  <Term name="Message deduplication ID">A token that lets a FIFO queue drop a repeated send within the 5-minute deduplication interval.</Term>
+  <Term name="Content-based deduplication">A FIFO setting that uses a SHA-256 hash of the message body as the deduplication ID.</Term>
+  <Term name="Idempotent consumer">A consumer that leaves the system in the same state whether it processes a message once or several times.</Term>
+  <Term name="High throughput mode">A FIFO setting that raises the API call limits by scoping deduplication and throughput to each message group.</Term>
 </KeyTerms>
-
-<Callout type="note">This step is a draft.</Callout>

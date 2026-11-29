@@ -7,8 +7,9 @@
  */
 import type { Drill } from '../scenario-drill';
 import { kitDemo } from './kit-demo';
+import { sqsStandardVsFifo } from './sqs';
 
-export const drills: readonly Drill[] = [kitDemo];
+export const drills: readonly Drill[] = [kitDemo, sqsStandardVsFifo];
 
 export function getDrill(id: string): Drill | undefined {
   return drills.find((d) => d.id === id);

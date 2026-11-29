@@ -7,15 +7,156 @@ order: 1
 sources:
   - title: "What is Amazon Simple Queue Service?"
     url: https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/welcome.html
+  - title: "Amazon SQS message quotas"
+    url: https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/quotas-messages.html
+  - title: "Amazon SQS FIFO queue quotas"
+    url: https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/quotas-fifo.html
+  - title: "Amazon SQS visibility timeout"
+    url: https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-visibility-timeout.html
+  - title: "Amazon SQS queue types"
+    url: https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-queue-types.html
+  - title: "Creating and configuring an Amazon SQS event source mapping (AWS Lambda)"
+    url: https://docs.aws.amazon.com/lambda/latest/dg/services-sqs-configure.html
 lastVerified: 2026-11-29
 ---
 
-Placeholder. The full content for this step arrives in a later task.
+**Amazon Simple Queue Service (Amazon SQS)** is a fully managed message queue. One part of a system
+puts a message on a queue, and another part picks it up later and does the work. Neither side has
+to wait for the other, know where the other runs, or even be up at the same moment. AWS describes
+it as a hosted queue that lets you "integrate and decouple distributed software systems and
+components."
+
+That one idea, putting a buffer between the part that *asks* for work and the part that *does* it,
+is behind most of the SQS designs that come up in architecture reviews and on the Solutions
+Architect - Professional exam. This step covers what a queue gives you, how a message moves
+through one, and the limits every design starts from.
+
+The running example for the whole journey is an **online store's order pipeline**. When a customer
+checks out, the web tier puts an order message on a queue, and a fleet of order workers charges the
+card, reserves the stock and sends the confirmation email.
+
+## Why put a queue between two components
+
+Without a queue, the checkout page would call the order service directly and wait for it. That
+direct call couples the two in three ways, and a queue removes each one:
+
+- **Time.** The checkout page can return as soon as the message is safely on the queue. The
+  customer doesn't wait for the card charge and the email.
+- **Capacity.** During a flash sale, orders arrive faster than the workers can process them. The
+  queue holds the backlog, and the workers drain it at their own pace. Architects call this
+  **queue-based load leveling**: you size the workers for the average load, not the peak.
+- **Failure.** If a worker crashes or the order service is down for a deployment, messages wait in
+  the queue instead of being lost or failing the customer's request.
+
+Producers and consumers also scale independently. You can add workers when the backlog grows
+without touching the web tier. Step 5 covers how to automate that.
+
+## How a message moves through a queue
+
+A message has a simple lifecycle. The key point is that **receiving a message doesn't remove it**.
+The consumer has to delete it explicitly once the work is done.
+
+<Figure
+  caption="The lifecycle of an order message: send, store, receive, delete"
+  description="Three boxes in a row. On the left, the checkout page (the producer) sends an order message to the Amazon SQS queue in the middle. SQS stores the message redundantly. On the right, an order worker (the consumer) receives the message, which stays in the queue but is hidden from other consumers, does the work, and then sends a delete request back to the queue."
+>
+  <Stepper
+    label="An order message moving through a queue"
+    stages={[
+      { title: 'The producer sends a message.', text: 'The checkout page calls SendMessage with the order details, then returns to the customer.' },
+      { title: 'SQS stores it redundantly.', text: 'The queue keeps copies of the message on multiple servers until a consumer deletes it or the retention period ends.' },
+      { title: 'A consumer receives it.', text: 'An order worker calls ReceiveMessage. The message stays in the queue but is hidden from other consumers for the visibility timeout.' },
+      { title: 'The consumer deletes it.', text: 'After charging the card and reserving stock, the worker calls DeleteMessage. If it never does, the message becomes visible again and another worker can retry it.' },
+    ]}
+  >
+    <Diagram width={640} height={200} label="Checkout page sends to an SQS queue; an order worker receives from the queue and deletes the message when done">
+      <ServiceNode x={16} y={60} width={150} height={80} label="Checkout page" sublabel="Producer" tone="orange" stage="1" />
+      <Arrow from={[166, 100]} to={[236, 100]} label="send" stage="1" />
+      <ServiceNode x={236} y={60} width={168} height={80} label="Amazon SQS" sublabel="orders queue" tone="violet" stage="2" />
+      <Arrow from={[404, 86]} to={[474, 86]} label="receive" stage="3" />
+      <Arrow from={[474, 122]} to={[404, 122]} label="delete" stage="4" dashed />
+      <ServiceNode x={474} y={60} width={150} height={80} label="Order workers" sublabel="Consumers" tone="teal" stage="3 4" />
+    </Diagram>
+  </Stepper>
+</Figure>
+
+The hidden period in stage 3 is the **visibility timeout**, 30 seconds by default. It's what lets
+many workers share one queue without two of them picking up the same message at the same time, and
+it's how SQS retries failed work automatically. Step 3 covers it in depth, because getting it wrong
+is one of the most common causes of duplicate processing.
+
+If no consumer ever deletes a message, SQS deletes it automatically when the queue's **message
+retention period** ends: 4 days by default, configurable from 60 seconds to 14 days.
+
+## Producers push, consumers pull
+
+SQS doesn't call your code. Producers *send* messages to the queue, and consumers *ask* the queue
+for messages with `ReceiveMessage`. This pull model is why a consumer can be offline, slow or
+scaling up without affecting producers, and it's why a queue holds a backlog safely.
+
+When you connect a queue to AWS Lambda, Lambda runs the polling for you and invokes your function
+with batches of messages. The model underneath is still pull. Step 5 covers how that polling scales.
+
+<Callout type="tip">
+A queue usually feeds one *kind* of consumer: every order message should be processed once, by one
+order worker. When several different systems each need their own copy of the same event (billing,
+shipping, analytics), you send the event to a topic and give each system its own queue. Step 6
+covers that fan-out pattern.
+</Callout>
+
+## The numbers every design starts from
+
+These quotas come up constantly in design decisions, and exam options often hinge on them. Values
+are from the SQS Developer Guide quota pages.
+
+| Setting | Default | Range or limit |
+|---|---|---|
+| Message size | — | 1 byte to **1 MiB** (1,048,576 bytes) |
+| Message retention | **4 days** | 60 seconds to **14 days** |
+| Visibility timeout | **30 seconds** | 0 seconds to **12 hours** |
+| Delivery delay (delay queue or message timer) | 0 seconds | up to **15 minutes** |
+| Long polling wait time | — | up to **20 seconds** |
+| Messages per batch request | — | up to **10** |
+| Message attributes | — | up to **10** per message |
+| Messages stored (backlog) | — | unlimited |
+| In-flight messages (received, not yet deleted) | — | about **120,000** per queue |
+
+<Callout type="misconception">
+Many study guides still say the maximum SQS message is **256 KiB**. The current quota is **1 MiB**.
+For anything larger, the **Amazon SQS Extended Client Library** (Java and Python) stores the payload
+in Amazon S3 and sends a message that points to it, for payloads up to 2 GB. It works only with
+synchronous clients.
+</Callout>
+
+## SQS, SNS and Amazon MQ
+
+AWS has three managed messaging services that are easy to mix up. The SQS Developer Guide draws the
+line like this:
+
+- **Amazon SQS** is a **queue**. Messages wait until a consumer pulls them, and each message is
+  typically processed by a single consumer.
+- **Amazon SNS** is **publish-subscribe**. A publisher sends a message to a topic, and SNS pushes a
+  copy to every subscriber, such as SQS queues, Lambda functions, HTTP endpoints, email or SMS.
+- **Amazon MQ** is a managed **message broker** for Apache ActiveMQ and RabbitMQ. AWS recommends it
+  for migrating applications that rely on APIs or protocols such as JMS, AMQP, MQTT, OpenWire or
+  STOMP. SQS and SNS are recommended for new applications.
+
+<Callout type="exam">
+A scenario that says *decouple*, *buffer*, *absorb spikes* or *the backend can't keep up* points to
+SQS, often with consumers that scale on the queue's backlog. A scenario where several independent
+systems each need every event points to SNS, usually fanning out into one SQS queue per system. If
+an on-premises application already talks JMS, AMQP or MQTT and must move with minimal code change,
+the answer is Amazon MQ. Rewriting it for SQS is the distractor.
+</Callout>
 
 ## Key terms
 
 <KeyTerms>
+  <Term name="Producer">A component that sends messages to a queue, such as the checkout page.</Term>
+  <Term name="Consumer">A component that receives messages from a queue, processes them and deletes them, such as an order worker.</Term>
   <Term name="Decoupling">Letting a producer hand off work without waiting for, or knowing about, the consumer that does it.</Term>
+  <Term name="Queue-based load leveling">Using a queue as a buffer so consumers can work at a steady rate while requests arrive in bursts.</Term>
+  <Term name="Visibility timeout">How long a received message stays hidden from other consumers before it becomes visible again. 30 seconds by default.</Term>
+  <Term name="Message retention period">How long SQS keeps a message that nobody has deleted. 4 days by default, from 60 seconds to 14 days.</Term>
+  <Term name="In-flight message">A message that a consumer has received but not yet deleted.</Term>
 </KeyTerms>
-
-<Callout type="note">This step is a draft.</Callout>
