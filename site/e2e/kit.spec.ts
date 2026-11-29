@@ -230,6 +230,49 @@ test.describe('scenario drill', () => {
   });
 });
 
+test.describe('visibility timeline', () => {
+  test('updates the timeline as the processing time, timeout and heartbeat change', async ({ page }) => {
+    await page.goto(KIT);
+    const vt = page.locator('[data-visibility-timeline]');
+    await expect(vt).toHaveClass(/is-enhanced/);
+    const out = vt.locator('[data-vt-output]');
+    // Both sliders are named by their labels.
+    await expect(vt.getByRole('slider', { name: 'Processing time' })).toBeVisible();
+    await expect(vt.getByRole('slider', { name: 'Visibility timeout' })).toBeVisible();
+    // Starts on 45 s of work against the 30 s default: the work runs twice.
+    await expect(out.locator('.vt-summary')).toContainText('The card was charged twice.');
+    await expect(out.locator('.vt-lane')).toHaveCount(2);
+    await expect(vt.locator('[data-vt-static]')).toBeHidden();
+
+    // Turning on the heartbeat keeps the message hidden: processed once, by Worker A only.
+    await vt.getByRole('checkbox', { name: /heartbeat/ }).check();
+    await expect(out.locator('.vt-summary')).toContainText('Processed once.');
+    await expect(out.locator('.vt-lane')).toHaveCount(1);
+    await expect(vt.locator('[data-vt-live]')).toContainText('extended the visibility timeout 2 times');
+
+    // Without the heartbeat, a 60 s timeout covers 45 s of work.
+    await vt.getByRole('checkbox', { name: /heartbeat/ }).uncheck();
+    const timeout = vt.getByRole('slider', { name: /Visibility timeout/ });
+    await timeout.focus();
+    for (let i = 0; i < 6; i++) await page.keyboard.press('ArrowRight'); // 30 s -> 60 s in 5 s steps
+    await expect(vt.locator('[data-vt-timeout-out]')).toHaveText('60 s');
+    await expect(timeout).toHaveAttribute('aria-valuetext', '60 seconds');
+    await expect(out.locator('.vt-summary')).toContainText('Processed once.');
+    // The result's styles reach the HTML the script renders.
+    await expect(out.locator('.vt-summary')).toHaveCSS('font-weight', '700');
+  });
+
+  test('without JavaScript, shows both worked cases and no controls', async ({ browser }) => {
+    const page = await browser.newPage({ javaScriptEnabled: false });
+    await page.route('https://gc.zgo.at/**', (route) => route.fulfill({ body: '', contentType: 'application/javascript' }));
+    await page.goto(KIT);
+    const vt = page.locator('[data-visibility-timeline]');
+    await expect(vt.locator('[data-vt-controls]')).toBeHidden();
+    await expect(vt.locator('.vt-summary')).toHaveText([/^The card was charged twice\./, /^Processed once\./]);
+    await page.close();
+  });
+});
+
 test.describe('journey map', () => {
   const setProgress = async (page: import('@playwright/test').Page, done: string[]) => {
     await page.evaluate((d) => localStorage.setItem('st-aws:sqs', JSON.stringify({ v: 1, done: d })), done);

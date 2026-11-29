@@ -12,6 +12,7 @@ import Stepper from './Stepper.astro';
 import TabPanel from './TabPanel.astro';
 import Tabs from './Tabs.astro';
 import Term from './Term.astro';
+import VisibilityTimeline from './VisibilityTimeline.astro';
 
 export const mdxComponents = {
   Arrow,
@@ -26,4 +27,5 @@ export const mdxComponents = {
   TabPanel,
   Tabs,
   Term,
+  VisibilityTimeline,
 };

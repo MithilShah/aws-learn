@@ -1,0 +1,89 @@
+---
+// Shows what happens to one SQS message when a worker's processing time is
+// longer or shorter than the queue's visibility timeout, with or without a
+// heartbeat (ChangeMessageVisibility). Without JavaScript it shows two worked
+// cases: 45 s of work against the 30 s default (the work runs twice) and 20 s
+// of work (processed once). With JavaScript (src/scripts/visibility-timeline.ts)
+// the reader sets the processing time, the timeout and the heartbeat, and the
+// timeline updates; the summary is announced in a live region.
+//   <VisibilityTimeline />  (self-contained; logic in lib/visibility-timeline)
+import { renderResult, simulate } from '../../lib/visibility-timeline';
+
+const initial = { processing: 45, timeout: 30, heartbeat: false };
+const fits = { processing: 20, timeout: 30, heartbeat: false };
+const initialResult = simulate(initial);
+---
+<div class="vt" data-visibility-timeline>
+  <div class="vt-controls" data-vt-controls hidden>
+    <!-- Each label wraps only its slider: an <output> inside a <label> would
+         take the label for itself and leave the slider unnamed. The value is
+         shown beside it and spoken through aria-valuetext. -->
+    <div class="vt-control">
+      <label class="vt-control-label">Processing time
+        <input type="range" min="5" max="120" step="5" value={initial.processing} aria-valuetext={`${initial.processing} seconds`} data-vt-processing />
+      </label>
+      <output class="vt-control-value" aria-hidden="true" data-vt-processing-out>{initial.processing} s</output>
+    </div>
+    <div class="vt-control">
+      <label class="vt-control-label">Visibility timeout
+        <input type="range" min="0" max="120" step="5" value={initial.timeout} aria-valuetext={`${initial.timeout} seconds`} data-vt-timeout />
+      </label>
+      <output class="vt-control-value" aria-hidden="true" data-vt-timeout-out>{initial.timeout} s</output>
+    </div>
+    <label class="vt-check">
+      <input type="checkbox" data-vt-heartbeat />
+      Extend the timeout while working (heartbeat with ChangeMessageVisibility)
+    </label>
+  </div>
+
+  <p class="vt-case" data-vt-case>Processing time {initial.processing} s, visibility timeout {initial.timeout} s (the default), no heartbeat:</p>
+  <div data-vt-output set:html={renderResult(initialResult)} />
+  <p class="visually-hidden" data-vt-live aria-live="polite"></p>
+
+  <div class="vt-static" data-vt-static>
+    <p class="vt-case">Processing time {fits.processing} s, visibility timeout {fits.timeout} s, no heartbeat:</p>
+    <div set:html={renderResult(simulate(fits))} />
+  </div>
+</div>
+
+<script>
+  import '../../scripts/visibility-timeline';
+</script>
+
+<style>
+  .vt { margin: 24px 0; padding: 16px 18px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+  .vt-controls { display: grid; gap: 12px; margin-bottom: 14px; }
+  .vt-controls[hidden] { display: none; }
+  .vt-control { position: relative; }
+  .vt-control-label { display: grid; gap: 4px; font-size: 15px; font-weight: 600; color: var(--ink); }
+  .vt-control-value { position: absolute; top: 0; right: 0; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--w-violet); }
+  .vt-control input { width: 100%; accent-color: var(--w-violet); }
+  .vt-check { display: flex; gap: 8px; align-items: baseline; font-size: 15px; color: var(--ink-2); }
+  .vt-check input { accent-color: var(--w-violet); }
+  .vt-case { margin: 0 0 8px; font-size: 14.5px; font-weight: 700; color: var(--ink-2); }
+  .vt-static { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border); }
+  :global(.vt.is-enhanced) .vt-static { display: none; }
+
+  /* The result is rendered from an HTML string, so its elements carry no
+     scope attribute: style them through :global() under .vt. */
+  .vt :global(.vt-summary) { margin: 0 0 12px; padding: 10px 12px; border-radius: 8px; font-size: 15px; font-weight: 700; }
+  .vt :global(.vt-once .vt-summary) { color: var(--c-compliant-fg); background: var(--c-compliant-bg); }
+  .vt :global(.vt-twice .vt-summary) { color: var(--c-noncompliant-fg); background: var(--c-noncompliant-bg); }
+  .vt :global(.vt-chart) { margin: 0 0 12px; }
+  .vt :global(.vt-lane) { display: grid; grid-template-columns: 76px 1fr; gap: 8px; align-items: center; margin: 6px 0; }
+  .vt :global(.vt-lane-label) { font-size: 13.5px; font-weight: 700; color: var(--ink-2); }
+  .vt :global(.vt-track) { position: relative; display: block; height: 22px; border-radius: 6px; background: #f1f5f9; }
+  .vt :global(.vt-hidden),
+  .vt :global(.vt-work) { position: absolute; display: block; border-radius: 6px; }
+  .vt :global(.vt-hidden) { top: 0; bottom: 0; background: var(--tone-violet-fill); border: 2px dashed var(--tone-violet-stroke); }
+  .vt :global(.vt-work) { top: 7px; height: 8px; background: var(--tone-teal-stroke); }
+  .vt :global(.vt-axis) { display: flex; justify-content: space-between; margin-left: 84px; font-size: 12.5px; color: var(--ink-3); }
+  .vt :global(.vt-legend) { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; margin: 6px 0 0 84px; font-size: 13px; color: var(--ink-3); }
+  .vt :global(.vt-legend-item) { white-space: nowrap; }
+  .vt :global(.vt-key) { display: inline-block; width: 18px; height: 10px; margin-right: 4px; border-radius: 3px; vertical-align: middle; }
+  .vt :global(.vt-key-work) { background: var(--tone-teal-stroke); }
+  .vt :global(.vt-key-hidden) { background: var(--tone-violet-fill); border: 2px dashed var(--tone-violet-stroke); }
+  .vt :global(.vt-events) { margin: 0; padding-left: 0; list-style: none; display: grid; gap: 6px; }
+  .vt :global(.vt-event) { display: grid; grid-template-columns: 52px 1fr; gap: 8px; font-size: 14.5px; color: var(--ink-2); }
+  .vt :global(.vt-t) { font-weight: 700; font-variant-numeric: tabular-nums; color: var(--ink); }
+</style>
