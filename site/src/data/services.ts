@@ -17,7 +17,7 @@ export interface Service {
  * the hub. Add a service to a category by setting its `category` below; add
  * a new section by extending this list (sections with no services are hidden).
  */
-export const CATEGORIES = ['Storage', 'Analytics', 'Networking', 'Governance'] as const;
+export const CATEGORIES = ['Storage', 'Analytics', 'Networking', 'Application Integration', 'Governance'] as const;
 
 export type ServiceCategory = (typeof CATEGORIES)[number];
 
@@ -26,6 +26,7 @@ export const SERVICES: readonly Service[] = [
   { id: 's3', name: 'Amazon S3', category: 'Storage' },
   { id: 'athena', name: 'Amazon Athena', category: 'Analytics' },
   { id: 'kinesis', name: 'Amazon Kinesis', category: 'Analytics' },
+  { id: 'sqs', name: 'Amazon SQS', category: 'Application Integration' },
   { id: 'transit-gateway', name: 'AWS Transit Gateway', category: 'Networking' },
   { id: 'privatelink', name: 'AWS PrivateLink', category: 'Networking' },
   { id: 'vpc', name: 'Amazon VPC', category: 'Networking' },

@@ -110,6 +110,13 @@ describe('the build', () => {
         '/aws-learn/kinesis/capacity-and-retention/',
         '/aws-learn/kinesis/data-firehose-delivery/',
         '/aws-learn/kinesis/streams-vs-firehose/',
+        '/aws-learn/sqs/',
+        '/aws-learn/sqs/what-is-amazon-sqs/',
+        '/aws-learn/sqs/standard-vs-fifo-queues/',
+        '/aws-learn/sqs/visibility-timeout-and-polling/',
+        '/aws-learn/sqs/dead-letter-queues-and-retries/',
+        '/aws-learn/sqs/scaling-sqs-consumers/',
+        '/aws-learn/sqs/sqs-design-patterns/',
         '/aws-learn/transit-gateway/',
         '/aws-learn/transit-gateway/attachments/',
         '/aws-learn/transit-gateway/network-segmentation/',
@@ -298,7 +305,7 @@ describe('search index', () => {
     );
     // Seven journeys (Config, S3, Athena, Kinesis, Transit Gateway, PrivateLink and VPC), each an overview plus six steps.
     const withBody = pages.filter((p) => p.root.querySelector('[data-pagefind-body]')).length;
-    expect(withBody).toBe(49);
+    expect(withBody).toBe(56);
     expect(indexed).toBe(withBody);
   });
 });
