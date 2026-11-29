@@ -29,8 +29,9 @@
   --tint-strong: rgba(109, 40, 217, 0.12);
   --focus: #4f46e5;
 
-  /* AWS Config evaluation results (CompliancePill). Text colours meet
-     WCAG AA on their backgrounds; the result name is always shown too. */
+  /* Status colours (e.g. a right or wrong answer in ScenarioDrill). Text
+     colours meet WCAG AA on their backgrounds; the status is always also
+     shown in text, never by colour alone. */
   --c-compliant-fg: #166534; --c-compliant-bg: #dcfce7; --c-compliant-border: #86efac;
   --c-noncompliant-fg: #991b1b; --c-noncompliant-bg: #fee2e2; --c-noncompliant-border: #fca5a5;
   --c-error-fg: #92400e; --c-error-bg: #fef3c7; --c-error-border: #fcd34d;

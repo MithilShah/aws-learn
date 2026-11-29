@@ -3,7 +3,7 @@
 import { expect, test } from './fixtures';
 
 const KIT = '/aws-learn/kit/components/';
-const OVERVIEW = '/aws-learn/config/';
+const OVERVIEW = '/aws-learn/sqs/';
 
 test.describe('tabs', () => {
   test('work with the mouse and the keyboard (WAI-ARIA tabs)', async ({ page }) => {
@@ -174,82 +174,6 @@ test.describe('without JavaScript', () => {
   });
 });
 
-test.describe('rule simulator', () => {
-  test('picks a rule and resource and shows the matching evaluation result', async ({ page }) => {
-    await page.goto(KIT);
-    const sim = page.locator('[data-rule-sim]');
-    // With JS the interactive picker replaces the static table.
-    await expect(sim.locator('[data-rule-sim-ui]')).toBeVisible();
-    await expect(sim.locator('[data-rule-sim-table]')).toBeHidden();
-
-    const pill = sim.locator('[data-sim-pill] .pill, [data-sim-pill]').first();
-    // encrypted-volumes defaults to the first resource (encrypted volume) -> COMPLIANT.
-    await expect(sim.locator('[data-sim-pill]')).toContainText('COMPLIANT');
-
-    // Point it at the unencrypted volume -> NON_COMPLIANT.
-    await sim.locator('[data-sim-resource]').selectOption({ label: 'Unencrypted EBS volume' });
-    await expect(sim.locator('[data-sim-pill]')).toContainText('NON_COMPLIANT');
-
-    // Point it at an S3 bucket -> NOT_APPLICABLE (out of scope).
-    await sim.locator('[data-sim-resource]').selectOption({ label: 'S3 bucket with versioning on' });
-    await expect(sim.locator('[data-sim-pill]')).toContainText('NOT_APPLICABLE');
-
-    // required-tags needs a parameter: ERROR until tagKey is given.
-    await sim.locator('[data-sim-rule]').selectOption({ label: 'required-tags' });
-    await expect(sim.locator('[data-sim-param-field]')).toBeVisible();
-    await expect(sim.locator('[data-sim-pill]')).toContainText('ERROR');
-    await sim.locator('[data-sim-param]').fill('team');
-    await expect(sim.locator('[data-sim-pill]')).toContainText('COMPLIANT');
-    expect(pill).toBeTruthy();
-  });
-
-  test('without JavaScript, shows the full results table', async ({ browser }) => {
-    const page = await browser.newPage({ javaScriptEnabled: false });
-    await page.route('https://gc.zgo.at/**', (route) => route.fulfill({ body: '', contentType: 'application/javascript' }));
-    await page.goto(KIT);
-    const table = page.locator('[data-rule-sim-table]');
-    await expect(table).toBeVisible();
-    // 3 rules x 4 resources = 12 result pills.
-    await expect(table.locator('tbody .pill')).toHaveCount(12);
-    await page.close();
-  });
-});
-
-test.describe('service sorter', () => {
-  test('scores assignments and reveals the explanation for each', async ({ page }) => {
-    await page.goto(KIT);
-    const sorter = page.locator('[data-svc-sorter]');
-    await expect(sorter).toHaveClass(/is-enhanced/);
-    const first = sorter.locator('[data-sorter-q]').first();
-    // Choice buttons are revealed; the answer stays hidden until a choice is made.
-    await expect(first.locator('[data-sorter-choices]')).toBeVisible();
-    await expect(first.locator('[data-sorter-answer]')).toBeHidden();
-
-    // The first question ("…look like last Tuesday?") is answered by AWS Config.
-    await first.getByRole('button', { name: 'AWS CloudTrail' }).click();
-    await expect(first).toHaveClass(/is-wrong/);
-    await expect(first.locator('[data-sorter-answer]')).toBeVisible();
-    await expect(sorter.locator('[data-sorter-score]')).toContainText('0 of 6 correct');
-
-    await first.getByRole('button', { name: 'AWS Config' }).click();
-    await expect(first).toHaveClass(/is-correct/);
-    await expect(sorter.locator('[data-sorter-score]')).toContainText('1 of 6 correct');
-  });
-
-  test('without JavaScript, shows the full answer key', async ({ browser }) => {
-    const page = await browser.newPage({ javaScriptEnabled: false });
-    await page.route('https://gc.zgo.at/**', (route) => route.fulfill({ body: '', contentType: 'application/javascript' }));
-    await page.goto(KIT);
-    const sorter = page.locator('[data-svc-sorter]');
-    await expect(sorter).not.toHaveClass(/is-enhanced/);
-    // Every question shows its answer; choice buttons stay hidden.
-    await expect(sorter.locator('[data-sorter-q]')).toHaveCount(6);
-    await expect(sorter.locator('[data-sorter-answer]').first()).toBeVisible();
-    await expect(sorter.locator('[data-sorter-choices]').first()).toBeHidden();
-    await page.close();
-  });
-});
-
 test.describe('scenario drill', () => {
   test('takes one answer per question, explains every option, keeps score and starts over', async ({ page }) => {
     await page.goto(KIT);
@@ -303,7 +227,7 @@ test.describe('scenario drill', () => {
 
 test.describe('journey map', () => {
   const setProgress = async (page: import('@playwright/test').Page, done: string[]) => {
-    await page.evaluate((d) => localStorage.setItem('st-aws:config', JSON.stringify({ v: 1, done: d })), done);
+    await page.evaluate((d) => localStorage.setItem('st-aws:sqs', JSON.stringify({ v: 1, done: d })), done);
     await page.reload();
   };
   const map = (page: import('@playwright/test').Page) => page.locator('.journey-map');
@@ -312,36 +236,36 @@ test.describe('journey map', () => {
     await page.goto(OVERVIEW);
     const cta = map(page).locator('[data-progress-continue]');
     await expect(cta).toContainText('Start here');
-    await expect(cta).toContainText('Step 1: What is AWS Config?');
-    await expect(cta).toHaveAttribute('href', '/aws-learn/config/what-is-aws-config/');
+    await expect(cta).toContainText('Step 1: What is Amazon SQS?');
+    await expect(cta).toHaveAttribute('href', '/aws-learn/sqs/what-is-amazon-sqs/');
     await expect(map(page).locator('.is-next')).toHaveCount(0);
     await expect(map(page).locator('.trail-stop')).toHaveCount(6);
   });
 
   test('marks finished steps and points at the next unfinished one', async ({ page }) => {
     await page.goto(OVERVIEW);
-    await setProgress(page, ['what-is-aws-config', 'config-rules']);
+    await setProgress(page, ['what-is-amazon-sqs', 'visibility-timeout-and-polling']);
     await expect(map(page).locator('[data-progress-text]')).toHaveText('2 of 6 steps done');
     await expect(map(page).locator('.trail-stop.is-done')).toHaveCount(2);
     // Next is the first unfinished step in journey order, not after the latest one.
     const upNext = map(page).locator('.trail-stop.is-next');
-    await expect(upNext).toHaveAttribute('data-step', 'how-it-works');
+    await expect(upNext).toHaveAttribute('data-step', 'standard-vs-fifo-queues');
     await expect(upNext.locator('.trail-next')).toBeVisible();
     await expect(upNext.locator('[data-done-label]')).toHaveText('(up next)');
     const cta = map(page).locator('[data-progress-continue]');
     await expect(cta).toContainText('Continue where you left off');
-    await expect(cta).toHaveAttribute('href', '/aws-learn/config/how-it-works/');
+    await expect(cta).toHaveAttribute('href', '/aws-learn/sqs/standard-vs-fifo-queues/');
   });
 
   test('congratulates a reader who finished every step', async ({ page }) => {
     await page.goto(OVERVIEW);
     await setProgress(page, [
-      'what-is-aws-config',
-      'how-it-works',
-      'config-rules',
-      'remediation',
-      'conformance-packs-and-aggregators',
-      'config-vs-cloudtrail-vs-cloudwatch',
+      'what-is-amazon-sqs',
+      'standard-vs-fifo-queues',
+      'visibility-timeout-and-polling',
+      'dead-letter-queues-and-retries',
+      'scaling-sqs-consumers',
+      'sqs-design-patterns',
     ]);
     await expect(map(page).locator('.trail-stop.is-done')).toHaveCount(6);
     await expect(map(page).locator('[data-progress-continue]')).toContainText("You've finished the journey");

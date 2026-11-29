@@ -17,8 +17,8 @@ async function violations(page: Page): Promise<string[]> {
 
 const PAGES = [
   ['hub', '/aws-learn/'],
-  ['overview', '/aws-learn/config/'],
-  ['step', '/aws-learn/config/how-it-works/'],
+  ['overview', '/aws-learn/sqs/'],
+  ['step', '/aws-learn/sqs/standard-vs-fifo-queues/'],
   ['component kit', '/aws-learn/kit/components/'],
 ] as const;
 
@@ -41,9 +41,9 @@ test.describe('404', () => {
 });
 
 test('overview with progress (journey map states) has no violations', async ({ page }) => {
-  await page.goto('/aws-learn/config/');
+  await page.goto('/aws-learn/sqs/');
   await page.evaluate(() =>
-    localStorage.setItem('st-aws:config', JSON.stringify({ v: 1, done: ['what-is-aws-config', 'how-it-works'] })),
+    localStorage.setItem('st-aws:sqs', JSON.stringify({ v: 1, done: ['what-is-amazon-sqs', 'standard-vs-fifo-queues'] })),
   );
   await page.reload();
   await expect(page.locator('.trail-stop.is-next')).toHaveCount(1);
@@ -53,14 +53,14 @@ test('overview with progress (journey map states) has no violations', async ({ p
 test('kit with a tab and a stepper stage changed has no violations', async ({ page }) => {
   await page.goto('/aws-learn/kit/components/');
   await page.getByRole('tab', { name: 'Second panel' }).click();
-  // Scope to the Stepper: other components (e.g. VersionTimeline) also have a Next button.
+  // Scope to the Stepper, so another component's Next button can't match.
   await page.getByRole('group', { name: 'Example walkthrough' }).getByRole('button', { name: 'Next' }).click();
   expect(await violations(page)).toEqual([]);
 });
 
 test('search results have no violations', async ({ page }) => {
-  await page.goto('/aws-learn/config/remediation/');
-  await page.getByPlaceholder('Search the journeys').fill('configuration item');
+  await page.goto('/aws-learn/sqs/dead-letter-queues-and-retries/');
+  await page.getByPlaceholder('Search the journeys').fill('message group');
   await expect(page.locator('.pagefind-ui__result-link').first()).toBeVisible();
   expect(await violations(page)).toEqual([]);
 });
@@ -69,7 +69,7 @@ test.describe('mobile', () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
   test('step page with the menu open has no violations', async ({ page }) => {
-    await page.goto('/aws-learn/config/how-it-works/');
+    await page.goto('/aws-learn/sqs/standard-vs-fifo-queues/');
     await page.getByRole('button', { name: 'Menu' }).click();
     expect(await violations(page)).toEqual([]);
   });

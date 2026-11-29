@@ -9,6 +9,14 @@
 # /aws-learn).
 ErrorDocument 404 /aws-learn/404.html
 
+# Retired journeys. The first-generation journeys were removed to be rebuilt
+# at AWS Certified Solutions Architect - Professional depth. Until each one is
+# rebuilt, its old URLs go to the hub. The redirect is temporary (302) so that
+# browsers don't cache it: when a journey comes back at the same URL, delete
+# its id from this list (tests-dist/site.test.ts fails if a built page is
+# still redirected).
+RedirectMatch 302 ^/aws-learn/(config|s3|athena|kinesis|transit-gateway|privatelink|vpc)(/.*)?$ /aws-learn/
+
 # No directory listings — a URL that maps to a folder without an index file
 # returns 404 rather than exposing a file list.
 Options -Indexes

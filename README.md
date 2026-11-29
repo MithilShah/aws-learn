@@ -1,9 +1,16 @@
 # AWS Learning Journeys
 
-Beginner-friendly, documentation-backed learning journeys for AWS services,
-published at **https://www.studytrails.com/aws-learn/**. The first journey covers
-**AWS Config**. The site is a static [Astro](https://astro.build) build served
-from a real `/aws-learn/` folder next to the WordPress site on Bluehost.
+Documentation-backed learning journeys for AWS services at the depth of the
+AWS Certified Solutions Architect - Professional exam (SAP-C03), published at
+**https://www.studytrails.com/aws-learn/**. Journeys are built in the order of
+the exam guide, starting with **Amazon SQS**. The site is a static
+[Astro](https://astro.build) build served from a real `/aws-learn/` folder next
+to the WordPress site on Bluehost.
+
+The first-generation beginner journeys (Config, S3, Athena, Kinesis, Transit
+Gateway, PrivateLink, VPC) were removed for the rebuild. They remain in git
+history, and their old URLs redirect to the hub (see `site/public/.htaccess`).
+When one is rebuilt at the same URL, remove its id from that redirect.
 
 ## Layout
 
@@ -11,7 +18,7 @@ from a real `/aws-learn/` folder next to the WordPress site on Bluehost.
 AWS_Services/
   deploy.sh                 # build, verify and rsync dist/ to Bluehost
   deploy.config.example     # copy to deploy.config (gitignored) and fill in
-  docs/                     # the implementation plan
+  docs/                     # one plan per journey
   journeys/<service>/*.mdx  # the content you edit
   site/                     # the Astro project (don't edit dist/)
 ```
@@ -49,8 +56,8 @@ registry against the `journeys/` folders, so these steps go together.
 
    ```ts
    export const SERVICES: readonly Service[] = [
-     { id: 'config', name: 'AWS Config' },
-     { id: 's3', name: 'Amazon S3' },   // id = URL segment and folder name
+     { id: 'sqs', name: 'Amazon SQS', category: 'Application Integration' },
+     { id: 's3', name: 'Amazon S3', category: 'Storage' },   // id = URL segment and folder name
    ];
    ```
 
@@ -87,7 +94,7 @@ registry against the `journeys/` folders, so these steps go together.
 4. **Write the body** in MDX. Visual-kit components (`Callout`, `KeyTerms`,
    `Figure`, `Tabs`, `StepLink`, diagrams, …) are injected into content
    automatically — use them without importing. See the existing
-   `journeys/config/*.mdx` and the kit reference at `site/src/kit/components.mdx`.
+   `journeys/sqs/*.mdx` and the kit reference at `site/src/kit/components.mdx`.
    Give each page a **Key terms** section and at least one callout.
 
 5. **Build and verify:**

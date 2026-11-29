@@ -15,7 +15,7 @@ const GOATCOUNTER = 'https://studytrails.goatcounter.com/count';
 
 interface Page {
   file: string;
-  /** URL path, e.g. '/aws-learn/config/how-it-works/' or '/aws-learn/404.html'. */
+  /** URL path, e.g. '/aws-learn/sqs/what-is-amazon-sqs/' or '/aws-learn/404.html'. */
   path: string;
   root: HTMLElement;
   noindex: boolean;
@@ -82,34 +82,6 @@ describe('the build', () => {
       [
         '/aws-learn/',
         '/aws-learn/404.html',
-        '/aws-learn/config/',
-        '/aws-learn/config/config-rules/',
-        '/aws-learn/config/config-vs-cloudtrail-vs-cloudwatch/',
-        '/aws-learn/config/conformance-packs-and-aggregators/',
-        '/aws-learn/config/how-it-works/',
-        '/aws-learn/config/remediation/',
-        '/aws-learn/config/what-is-aws-config/',
-        '/aws-learn/s3/',
-        '/aws-learn/s3/buckets-and-objects/',
-        '/aws-learn/s3/s3-vs-ebs-vs-efs/',
-        '/aws-learn/s3/security-and-access/',
-        '/aws-learn/s3/storage-classes/',
-        '/aws-learn/s3/versioning-and-lifecycle/',
-        '/aws-learn/s3/what-is-amazon-s3/',
-        '/aws-learn/athena/',
-        '/aws-learn/athena/what-is-amazon-athena/',
-        '/aws-learn/athena/how-athena-queries-s3/',
-        '/aws-learn/athena/tables-and-the-data-catalog/',
-        '/aws-learn/athena/partitioning-and-formats/',
-        '/aws-learn/athena/query-results-and-cost/',
-        '/aws-learn/athena/athena-vs-redshift-vs-emr/',
-        '/aws-learn/kinesis/',
-        '/aws-learn/kinesis/what-is-amazon-kinesis/',
-        '/aws-learn/kinesis/streams-shards-and-records/',
-        '/aws-learn/kinesis/producers-and-consumers/',
-        '/aws-learn/kinesis/capacity-and-retention/',
-        '/aws-learn/kinesis/data-firehose-delivery/',
-        '/aws-learn/kinesis/streams-vs-firehose/',
         '/aws-learn/sqs/',
         '/aws-learn/sqs/what-is-amazon-sqs/',
         '/aws-learn/sqs/standard-vs-fifo-queues/',
@@ -117,27 +89,6 @@ describe('the build', () => {
         '/aws-learn/sqs/dead-letter-queues-and-retries/',
         '/aws-learn/sqs/scaling-sqs-consumers/',
         '/aws-learn/sqs/sqs-design-patterns/',
-        '/aws-learn/transit-gateway/',
-        '/aws-learn/transit-gateway/attachments/',
-        '/aws-learn/transit-gateway/network-segmentation/',
-        '/aws-learn/transit-gateway/peering-and-multi-region/',
-        '/aws-learn/transit-gateway/route-tables-and-routing/',
-        '/aws-learn/transit-gateway/transit-gateway-vs-vpc-peering/',
-        '/aws-learn/transit-gateway/what-is-transit-gateway/',
-        '/aws-learn/privatelink/',
-        '/aws-learn/privatelink/dns-and-connectivity/',
-        '/aws-learn/privatelink/privatelink-vs-gateway-endpoints/',
-        '/aws-learn/privatelink/providers-and-consumers/',
-        '/aws-learn/privatelink/security-and-endpoint-policies/',
-        '/aws-learn/privatelink/vpc-endpoint-types/',
-        '/aws-learn/privatelink/what-is-privatelink/',
-        '/aws-learn/vpc/',
-        '/aws-learn/vpc/what-is-amazon-vpc/',
-        '/aws-learn/vpc/subnets-and-availability-zones/',
-        '/aws-learn/vpc/route-tables-and-routing/',
-        '/aws-learn/vpc/internet-and-nat-gateways/',
-        '/aws-learn/vpc/security-groups-and-nacls/',
-        '/aws-learn/vpc/connecting-vpcs/',
       ].sort(),
     );
   });
@@ -261,13 +212,13 @@ describe('structured data by page type', () => {
   });
 
   it('overview: a Course listing all six steps, plus breadcrumbs', () => {
-    expect(types('/aws-learn/config/')).toEqual(['Course', 'BreadcrumbList']);
-    const courseLd = byPath.get('/aws-learn/config/')!.jsonLd[0];
+    expect(types('/aws-learn/sqs/')).toEqual(['Course', 'BreadcrumbList']);
+    const courseLd = byPath.get('/aws-learn/sqs/')!.jsonLd[0];
     expect((courseLd.hasPart as unknown[]).length).toBe(6);
   });
 
   it('steps: a TechArticle with citations, plus a three-level breadcrumb', () => {
-    const steps = indexable.filter((p) => /^\/aws-learn\/config\/[^/]+\/$/.test(p.path));
+    const steps = indexable.filter((p) => /^\/aws-learn\/sqs\/[^/]+\/$/.test(p.path));
     expect(steps.length).toBe(6);
     for (const { path, jsonLd } of steps) {
       expect(jsonLd.map((d) => d['@type']), path).toEqual(['TechArticle', 'BreadcrumbList']);
@@ -303,9 +254,38 @@ describe('search index', () => {
       (sum, lang) => sum + lang.page_count,
       0,
     );
-    // Seven journeys (Config, S3, Athena, Kinesis, Transit Gateway, PrivateLink and VPC), each an overview plus six steps.
+    // One journey (SQS): an overview plus six steps.
     const withBody = pages.filter((p) => p.root.querySelector('[data-pagefind-body]')).length;
-    expect(withBody).toBe(56);
+    expect(withBody).toBe(7);
     expect(indexed).toBe(withBody);
+  });
+});
+
+describe('retired journeys', () => {
+  // The first-generation journeys were removed for an SA Pro-level rebuild.
+  // .htaccess sends their old URLs to the hub with a temporary (302) redirect
+  // until a replacement ships. Apache applies the redirect even when a real
+  // page exists, so a rebuilt journey must come off the list.
+  const htaccess = () => readFileSync(join(DIST, '.htaccess'), 'utf8');
+  const rule = () => {
+    const m = htaccess().match(/^RedirectMatch 302 (\S+) \/aws-learn\/$/m);
+    expect(m, 'RedirectMatch 302 rule in .htaccess').not.toBeNull();
+    return new RegExp(m![1]);
+  };
+
+  it('redirect every old journey URL to the hub', () => {
+    const re = rule();
+    for (const id of ['config', 's3', 'athena', 'kinesis', 'transit-gateway', 'privatelink', 'vpc']) {
+      expect(re.test(`/aws-learn/${id}/`), id).toBe(true);
+      expect(re.test(`/aws-learn/${id}`), id).toBe(true);
+      expect(re.test(`/aws-learn/${id}/some-step/`), id).toBe(true);
+    }
+  });
+
+  it('never redirect a page the site actually builds', () => {
+    const re = rule();
+    const shadowed = pages.map((p) => p.path).filter((path) => re.test(path));
+    expect(shadowed).toEqual([]);
+    expect(re.test('/aws-learn/sqs/'), 'a prefix like s3 must not catch sqs').toBe(false);
   });
 });

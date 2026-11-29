@@ -22,12 +22,5 @@ export const CATEGORIES = ['Storage', 'Analytics', 'Networking', 'Application In
 export type ServiceCategory = (typeof CATEGORIES)[number];
 
 export const SERVICES: readonly Service[] = [
-  { id: 'config', name: 'AWS Config', category: 'Governance' },
-  { id: 's3', name: 'Amazon S3', category: 'Storage' },
-  { id: 'athena', name: 'Amazon Athena', category: 'Analytics' },
-  { id: 'kinesis', name: 'Amazon Kinesis', category: 'Analytics' },
   { id: 'sqs', name: 'Amazon SQS', category: 'Application Integration' },
-  { id: 'transit-gateway', name: 'AWS Transit Gateway', category: 'Networking' },
-  { id: 'privatelink', name: 'AWS PrivateLink', category: 'Networking' },
-  { id: 'vpc', name: 'Amazon VPC', category: 'Networking' },
 ];
