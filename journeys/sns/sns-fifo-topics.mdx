@@ -1,0 +1,142 @@
+---
+title: "SNS FIFO Topics: Ordering, Deduplication and Replay"
+navTitle: "FIFO topics"
+description: "SNS FIFO topics keep order within a message group and drop duplicates, but deliver only to SQS. Learn throughput limits, filtering effects and replay."
+summary: "When to use a FIFO topic, how message groups and deduplication work through to SQS, and the throughput limits."
+order: 4
+sources:
+  - title: "Message ordering and deduplication strategies using Amazon SNS FIFO topics"
+    url: https://docs.aws.amazon.com/sns/latest/dg/sns-fifo-topics.html
+  - title: "Amazon SNS message grouping for FIFO topics"
+    url: https://docs.aws.amazon.com/sns/latest/dg/fifo-message-grouping.html
+  - title: "Amazon SNS message deduplication for FIFO topics"
+    url: https://docs.aws.amazon.com/sns/latest/dg/fifo-message-dedup.html
+  - title: "Amazon SNS message delivery for FIFO topics"
+    url: https://docs.aws.amazon.com/sns/latest/dg/fifo-message-delivery.html
+  - title: "Amazon SNS message filtering for FIFO topics"
+    url: https://docs.aws.amazon.com/sns/latest/dg/fifo-message-filtering.html
+  - title: "Amazon SNS message archiving for FIFO topic owners"
+    url: https://docs.aws.amazon.com/sns/latest/dg/message-archiving-and-replay-topic-owner.html
+  - title: "Amazon SNS endpoints and quotas"
+    url: https://docs.aws.amazon.com/general/latest/gr/sns.html
+lastVerified: 2026-12-07
+---
+
+Fan-out from a standard topic gives every subscriber the message, but not in a guaranteed order, and
+occasionally twice. Some workloads can't allow that. If a product's price changes from $79 to $75
+to $72, a subscriber that applies them out of order ends up with the wrong price. A **FIFO topic**
+carries the ordering and de-duplication guarantees of an SQS FIFO queue through a fan-out.
+
+AWS's example is an auto parts price management system. A price update for each product is
+published to one FIFO topic. Wholesale and retail applications each have a FIFO queue, and an
+analytics application has a standard queue. The order of updates for a single product is preserved
+everywhere it matters.
+
+## What a FIFO topic gives you
+
+- **Ordering within a message group.** Every message must carry a `MessageGroupId`. Messages in the
+  same group are delivered one by one, in strict order. SNS passes the group ID to subscribed SQS
+  FIFO queues, so the order is kept all the way to the consumer. Different groups are processed in
+  parallel, and there's no limit on the number of groups.
+- **Deduplication.** Every message needs a deduplication ID, or the topic needs content-based
+  deduplication turned on, which hashes the message **body** and ignores attributes. If a message
+  with the same deduplication ID arrives within the **5-minute** deduplication interval, SNS accepts
+  it and doesn't deliver it. A deduplication ID you set overrides the generated one.
+- **Naming.** A FIFO topic's name must end in `.fifo`. You can't convert a standard topic to a FIFO
+  topic, or the reverse.
+
+<Figure
+  caption="A FIFO topic feeding two FIFO queues and one standard queue"
+  description="A price service publishes updates to an SNS FIFO topic, using the product ID as the message group ID. The topic delivers to three SQS queues. The wholesale and retail queues are FIFO queues, so each product's updates stay in order and aren't duplicated. The analytics queue is a standard queue, so it gets every update but order and duplicates aren't guaranteed, and the group ID isn't passed on. Lambda functions can't subscribe to the topic directly. They read from a queue."
+>
+  <Diagram width={640} height={240} label="A price service publishes to an SNS FIFO topic, which delivers to wholesale and retail FIFO queues and an analytics standard queue">
+    <ServiceNode x={8} y={92} width={116} height={56} label="Price service" sublabel="Group = product ID" tone="orange" />
+    <Arrow from={[124, 120]} to={[160, 120]} />
+    <ServiceNode x={160} y={92} width={148} height={56} label="prices.fifo" sublabel="SNS FIFO topic" tone="pink" />
+    <Arrow from={[308, 112]} to={[348, 44]} />
+    <Arrow from={[308, 120]} to={[348, 120]} />
+    <Arrow from={[308, 128]} to={[348, 196]} />
+    <ServiceNode x={348} y={16} width={170} height={56} label="wholesale.fifo" sublabel="Ordered, no duplicates" tone="violet" />
+    <ServiceNode x={348} y={92} width={170} height={56} label="retail.fifo" sublabel="Ordered, no duplicates" tone="violet" />
+    <ServiceNode x={348} y={168} width={170} height={56} label="analytics" sublabel="Standard: no order guarantee" tone="slate" />
+    <Arrow from={[518, 44]} to={[546, 44]} />
+    <Arrow from={[518, 120]} to={[546, 120]} />
+    <ServiceNode x={546} y={16} width={86} height={56} label="Lambda" sublabel="Consumer" tone="teal" />
+    <ServiceNode x={546} y={92} width={86} height={56} label="Lambda" sublabel="Consumer" tone="teal" />
+  </Diagram>
+</Figure>
+
+## Where a FIFO topic can deliver
+
+A FIFO topic delivers **only to Amazon SQS queues**, either FIFO queues for strict order and
+de-duplication, or standard queues when best-effort ordering is enough and you want lower cost. The
+group ID isn't passed to standard queues.
+
+Trying to subscribe email, SMS, mobile push or HTTP/S endpoints to a FIFO topic **fails with an
+error**, because those endpoints can't guarantee order. To feed a Lambda function from a FIFO topic,
+subscribe an SQS queue to the topic and make the queue the function's event source.
+
+## Throughput
+
+| Scope | Limit |
+|---|---|
+| One message group | **300** messages per second |
+| One topic (`FifoThroughputScope` = `Topic`) | **3,000** messages per second or **20 MB** per second, whichever comes first |
+| Subscriptions per FIFO topic | **100** |
+| FIFO topics per account | **1,000** |
+
+Because each group tops out at 300 messages per second, high throughput needs **many distinct group
+IDs**, so that SNS can spread messages across parallel partitions. A single group ID for everything
+caps the whole topic at 300 messages per second. With many groups, set the topic's
+`FifoThroughputScope` to `MessageGroup` and per-topic throughput is no longer capped at 3,000. The
+account-level publish quota for the Region then applies. AWS also recommends turning on high
+throughput on the subscribed SQS FIFO queues.
+
+`FifoThroughputScope` also sets the **deduplication scope**: with `Topic`, deduplication applies to
+the whole topic, and with `MessageGroup`, to each group separately.
+
+Cross-Region deliveries can lower throughput within a message group, because of the added latency
+and the need to keep strict order.
+
+## Filtering changes the guarantee
+
+FIFO topics support the same filter policies as standard topics (step 3). But exactly-once delivery
+holds only when all of these are true:
+
+- The subscribed SQS FIFO queue exists, and its policy lets SNS deliver to it.
+- The consumer deletes each message before the queue's visibility timeout expires.
+- The subscription has **no filter policy**. With one, the topic provides at-most-once delivery,
+  because messages can be filtered out.
+- No network disruption prevents SNS from seeing the acknowledgment.
+
+## Archiving and replay
+
+A FIFO topic can **archive** the messages published to it. You turn it on with an **archive
+policy** on the topic, which sets `MessageRetentionPeriod` from **1 to 365 days**. A subscriber can
+then **replay** the archive, for example a new consumer that needs history, or one that lost data.
+Archiving and replay are available only on FIFO topics, and archiving costs extra. You can't delete a
+topic with an active archive policy, and deactivating the policy deletes the archived messages. If
+the topic is encrypted, SNS needs `kms:Decrypt` on the key to replay, granted in the key policy to the
+`sns.amazonaws.com` service principal.
+
+<Callout type="exam">
+"Preserve the order of updates per entity and fan them out to several systems" is a **FIFO topic with
+the entity ID as the message group ID and SQS FIFO queues as subscribers**. The usual traps:
+subscribing Lambda or HTTPS endpoints straight to a FIFO topic (not supported), one group ID for
+all messages (300 messages per second ceiling), and assuming exactly-once still holds with a
+filter policy. If a scenario needs a new consumer to see past events, look for archive and replay.
+</Callout>
+
+## Practice scenarios
+
+<ScenarioDrill drill="sns-fifo" />
+
+## Key terms
+
+<KeyTerms>
+  <Term name="FIFO topic">An SNS topic that preserves order within a message group and drops duplicates. Its name ends in .fifo.</Term>
+  <Term name="Message group ID">The token that defines which messages stay in order relative to each other. It's passed to SQS FIFO queues.</Term>
+  <Term name="Deduplication interval">The 5-minute window in which a repeated deduplication ID is accepted but not delivered.</Term>
+  <Term name="FifoThroughputScope">A topic attribute, Topic or MessageGroup, that sets the scope of throughput limits and deduplication.</Term>
+  <Term name="Archive policy">A FIFO topic setting that keeps published messages for 1 to 365 days so a subscriber can replay them.</Term>
+</KeyTerms>

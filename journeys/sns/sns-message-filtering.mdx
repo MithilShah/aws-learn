@@ -1,0 +1,149 @@
+---
+title: "SNS Message Filtering: Filter Policies and Scope"
+navTitle: "Message filtering"
+description: "Use SNS subscription filter policies to deliver only matching messages: attribute vs body scope, operators, the 5-key and 150-combination limits."
+summary: "How filter policies route a message to the right subscribers, and the limits and traps the exam tests."
+order: 3
+sources:
+  - title: "Amazon SNS message filtering"
+    url: https://docs.aws.amazon.com/sns/latest/dg/sns-message-filtering.html
+  - title: "Amazon SNS subscription filter policies"
+    url: https://docs.aws.amazon.com/sns/latest/dg/sns-subscription-filter-policies.html
+  - title: "Amazon SNS subscription filter policy scope"
+    url: https://docs.aws.amazon.com/sns/latest/dg/sns-message-filtering-scope.html
+  - title: "Filter policy constraints in Amazon SNS"
+    url: https://docs.aws.amazon.com/sns/latest/dg/subscription-filter-policy-constraints.html
+  - title: "Amazon SNS message filtering for FIFO topics"
+    url: https://docs.aws.amazon.com/sns/latest/dg/fifo-message-filtering.html
+  - title: "Amazon SNS endpoints and quotas"
+    url: https://docs.aws.amazon.com/general/latest/gr/sns.html
+lastVerified: 2026-12-07
+---
+
+By default every subscriber receives every message published to a topic. That's wasteful when a
+subscriber needs only some of them. The shipping system doesn't want digital orders, and a fraud
+service wants only orders over a threshold. **Message filtering** moves that decision to SNS. You
+attach a **filter policy** to a *subscription*, and SNS delivers a message to that subscriber only
+if the message matches.
+
+The alternative is routing code in the publisher, which has to know every consumer, or filtering
+code in every consumer, which pays to receive and discard messages. A filter policy removes both.
+
+## How a filter policy works
+
+A filter policy is a JSON object. Each key names a property, and each value is a list of allowed
+values for it. A subscription accepts a message when **every** key in the policy matches, and a key
+matches when **at least one** of its listed values matches. So keys combine with AND, and the values
+for one key combine with OR. SNS ignores message properties that the policy doesn't mention.
+
+```json
+{
+  "category": ["physical", "gift-card"],
+  "total": [{ "numeric": [">=", 100] }]
+}
+```
+
+This policy accepts a message whose `category` is `physical` *or* `gift-card`, *and* whose `total`
+is at least 100.
+
+<Figure
+  caption="One order-placed message, three subscriptions with different filter policies"
+  description="An order message with category physical and total 250 is published to the topic. Three subscriptions evaluate it. Shipping has the policy category equals physical, which matches, so it receives a copy. Fraud has the policy total at least 1000, which doesn't match, so it receives nothing. Analytics has no filter policy, so it receives every message."
+>
+  <Stepper
+    label="One message evaluated against three filter policies"
+    stages={[
+      { title: 'A message is published.', text: 'It has the attribute category = physical and total = 250.' },
+      { title: 'SNS evaluates each subscription.', text: 'Shipping requires category = physical and matches. Fraud requires total of at least 1000 and doesn\u2019t match. Analytics has no policy.' },
+      { title: 'Only matching subscribers get a copy.', text: 'Shipping and analytics each receive the message. Fraud receives nothing, and the message isn\u2019t counted as a failure.' },
+    ]}
+  >
+    <Diagram width={640} height={240} label="A message with category physical and total 250 goes to the topic; shipping and analytics receive it, fraud does not">
+      <ServiceNode x={8} y={84} width={148} height={72} label="Message" sublabel="physical, total 250" tone="orange" stage="1" />
+      <Arrow from={[156, 120]} to={[192, 120]} stage="1" />
+      <ServiceNode x={192} y={92} width={120} height={56} label="order-placed" sublabel="SNS topic" tone="pink" stage="1" />
+      <Arrow from={[312, 112]} to={[352, 44]} stage="2" />
+      <Arrow from={[312, 120]} to={[352, 120]} stage="2" />
+      <Arrow from={[312, 128]} to={[352, 196]} stage="2" />
+      <ServiceNode x={352} y={16} width={150} height={56} label="shipping" sublabel="category = physical" tone="violet" stage="2" />
+      <ServiceNode x={352} y={92} width={150} height={56} label="fraud" sublabel="total >= 1000" tone="violet" stage="2" />
+      <ServiceNode x={352} y={168} width={150} height={56} label="analytics" sublabel="no filter policy" tone="violet" stage="2" />
+      <ServiceNode x={518} y={16} width={114} height={56} label="Delivered" sublabel="Match" tone="teal" stage="3" />
+      <ServiceNode x={518} y={92} width={114} height={56} label="Skipped" sublabel="No match" tone="slate" stage="3" />
+      <ServiceNode x={518} y={168} width={114} height={56} label="Delivered" sublabel="No policy" tone="teal" stage="3" />
+    </Diagram>
+  </Stepper>
+</Figure>
+
+## Filter policy scope: attributes or body
+
+The subscription's `FilterPolicyScope` attribute decides what SNS compares the policy against:
+
+| Scope | Compares against | Notes |
+|---|---|---|
+| `MessageAttributes` (default) | The message attributes the publisher set | No nested policies. Attribute data types String, String.Array and Number are matched. Binary attributes are ignored |
+| `MessageBody` | Properties in the message body | Needs a well-formed JSON body. **Nested** policies are allowed |
+
+Use `MessageAttributes` when the publisher can set routing metadata separately from the payload.
+Use `MessageBody` when the routing fields are already in the JSON and you'd rather not make every
+publisher duplicate them as attributes. If a subscription's existing policy has no scope set, it's
+`MessageAttributes`.
+
+## Operators
+
+SNS supports these match types, which you can combine within a key's value list:
+
+- **String:** exact match, anything-but, prefix, suffix, equals-ignore-case, IP address match, and
+  anything-but with a prefix.
+- **Numeric:** exact match, anything-but, and ranges.
+- **Key:** whether a property exists.
+- **Logic:** AND across keys, OR across the values of one key, and an explicit `$or` operator.
+
+## Constraints you need to know
+
+| Constraint | Limit |
+|---|---|
+| Keys per filter policy | **5** (for nested policies, only leaf keys count) |
+| Value combinations | **150** in total, found by multiplying the number of values in each key's list |
+| Policy size | **256 KB** |
+| Filter policies | **200** per topic, **10,000** per account |
+| Numeric range | -10<sup>9</sup> to 10<sup>9</sup>, with five digits after the decimal point |
+| String comparison | **Case-sensitive** |
+| Propagation | A new or changed policy can take **up to 15 minutes** to take full effect |
+
+For example, a policy with three values for one key, one for another and two for a third has
+3 × 1 × 2 = 6 combinations, well within the limit.
+
+<Callout type="misconception">
+A filtered-out message is not a failed delivery. SNS simply doesn't deliver it, so there is no failed
+attempt to retry and nothing to send to a dead-letter queue. A subscription with a policy that
+matches nothing looks exactly like a healthy one that receives no traffic. A typo in a key name, or a
+wrong case in a string value, is a classic cause of a subscriber that silently receives nothing.
+</Callout>
+
+<Callout type="note">
+Filtering also affects delivery guarantees. A FIFO topic gives exactly-once delivery only when the
+subscription has no filter policy. With one, the topic gives at-most-once delivery, because a message
+can be filtered out. Step 4 covers this.
+</Callout>
+
+<Callout type="exam">
+When a scenario has several consumers that each need a subset of events, the answer is **one topic
+with a filter policy per subscription**, and not one topic per event type or a filter inside each
+consumer. Look for the limits too. More than five keys or more than 150 combinations won't fit in
+one policy, and a payload that is a nested JSON document needs `MessageBody` scope.
+</Callout>
+
+## Practice scenarios
+
+<ScenarioDrill drill="sns-filtering" />
+
+## Key terms
+
+<KeyTerms>
+  <Term name="Filter policy">A JSON document on a subscription that says which messages that subscriber receives.</Term>
+  <Term name="Filter policy scope">The subscription attribute that chooses whether the policy matches message attributes or the message body.</Term>
+  <Term name="MessageAttributes scope">The default scope. The policy matches the attributes the publisher set, with no nesting.</Term>
+  <Term name="MessageBody scope">A scope that matches properties in a JSON message body, and allows nested policies.</Term>
+  <Term name="Value combinations">The product of the number of values in each key of a filter policy. The total must not exceed 150.</Term>
+</KeyTerms>

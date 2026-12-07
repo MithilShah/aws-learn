@@ -1,0 +1,152 @@
+---
+title: "SNS Delivery Retries and Dead-Letter Queues"
+navTitle: "Retries and DLQs"
+description: "How SNS retries failed deliveries, which errors it retries, and how to attach a dead-letter queue to a subscription so undeliverable messages aren't lost."
+summary: "SNS delivery policies by endpoint type, client vs server errors, and dead-letter queues on subscriptions."
+order: 5
+sources:
+  - title: "Amazon SNS message delivery retries"
+    url: https://docs.aws.amazon.com/sns/latest/dg/sns-message-delivery-retries.html
+  - title: "Amazon SNS dead-letter queues"
+    url: https://docs.aws.amazon.com/sns/latest/dg/sns-dead-letter-queues.html
+  - title: "Publishing large messages with Amazon SNS"
+    url: https://docs.aws.amazon.com/sns/latest/dg/large-message-payloads.html
+lastVerified: 2026-12-07
+---
+
+Publishing to SNS succeeds as soon as SNS accepts the message. Delivery to each subscriber happens
+afterward, and it can fail: a Lambda function is throttled, an HTTPS server returns a 503, or a
+queue's policy was changed. What SNS does next depends on the kind of error and the kind of
+endpoint. This step covers both, and the dead-letter queue that stops undeliverable messages from
+disappearing.
+
+## Two kinds of failure
+
+- **Client-side errors** come from stale subscription metadata. The owner deleted the endpoint, for
+  example a Lambda function, or changed its policy so that SNS can no longer deliver. **SNS doesn't
+  retry** these.
+- **Server-side errors** mean the system behind the endpoint is unavailable, or returned an exception
+  for a valid request. **SNS retries** these according to a delivery policy, with backoff and
+  jitter.
+
+When SNS runs out of retries, or hits a client-side error, it **discards the message, unless the
+subscription has a dead-letter queue**. Failed deliveries don't change the subscription's status,
+so a subscription doesn't turn itself off after failures.
+
+## Delivery policies by endpoint type
+
+| | AWS managed endpoints | Customer managed endpoints |
+|---|---|---|
+| Protocols | Lambda, SQS | SMTP (email), SMS, mobile push |
+| Immediate retries | 3, no delay | 0 |
+| Pre-backoff phase | 2 retries, 1 second apart | 2 retries, 10 seconds apart |
+| Backoff phase | 10 retries, exponential, 1 to 20 seconds | 10 retries, exponential, 10 to 600 seconds |
+| Post-backoff phase | **100,000** retries, 20 seconds apart | 38 retries, 600 seconds apart |
+| Total | **100,015** attempts over **23 days** | **50** attempts over **6 hours** |
+
+For throttling errors, a Firehose subscription uses the customer-managed policy. You can't change
+these policies. **HTTP/S endpoints are the exception.** They support a **custom delivery policy**,
+which you set on the topic (all its HTTP/S subscriptions) or on one subscription.
+
+<Figure
+  caption="A failed delivery: retry through four phases, then dead-letter queue or discard"
+  description="Four stages. SNS makes the first delivery attempt and it fails with a server error. SNS retries through the immediate, pre-backoff, backoff and post-backoff phases. If a retry succeeds, delivery is done. If all retries fail, the message goes to the subscription's dead-letter queue if one is attached, and is discarded if not. A CloudWatch alarm on the dead-letter queue's visible message count notifies the on-call engineer."
+>
+  <Stepper
+    label="What happens to a message that can't be delivered"
+    stages={[
+      { title: 'The first attempt fails.', text: 'The endpoint returns a server error, or is unavailable. If the error were client-side, SNS would stop here and go to the dead-letter queue.' },
+      { title: 'SNS retries on a schedule.', text: 'Immediate retries, then a fixed pause, then backoff with jitter, then a long steady interval. For SQS and Lambda this can last 23 days.' },
+      { title: 'The policy runs out.', text: 'With a dead-letter queue attached, SNS moves the message there. Without one, SNS discards it.' },
+      { title: 'An alarm tells a person.', text: 'A CloudWatch alarm on the dead-letter queue\u2019s visible message count notifies the on-call engineer, who fixes the cause and reprocesses the messages.' },
+    ]}
+  >
+    <Diagram width={640} height={160} label="SNS delivery attempt, retries, dead-letter queue and alarm">
+      <ServiceNode x={8} y={52} width={108} height={56} label="Delivery" sublabel="Attempt fails" tone="red" stage="1" />
+      <Arrow from={[116, 80]} to={[140, 80]} stage="2" />
+      <ServiceNode x={140} y={52} width={132} height={56} label="Retries" sublabel="Up to 23 days" tone="amber" stage="2" />
+      <Arrow from={[272, 80]} to={[296, 80]} stage="3" />
+      <ServiceNode x={296} y={52} width={132} height={56} label="Dead-letter queue" sublabel="SQS, per subscription" tone="violet" stage="3" />
+      <Arrow from={[428, 80]} to={[452, 80]} stage="4" />
+      <ServiceNode x={452} y={52} width={84} height={56} label="Alarm" sublabel="CloudWatch" tone="slate" stage="4" />
+      <Arrow from={[536, 80]} to={[556, 80]} stage="4" />
+      <ServiceNode x={556} y={52} width={76} height={56} label="On-call" sublabel="Notified" tone="teal" stage="4" />
+    </Diagram>
+  </Stepper>
+</Figure>
+
+## Custom delivery policies for HTTP/S
+
+An HTTP/S delivery policy has a **retry policy**, a **throttle policy** and a **request policy**, nine
+attributes in total. The retry policy has the four phases. `numRetries` ranges from 0 to 100, and the
+delay between `minDelayTarget` and `maxDelayTarget` follows one of four backoff functions:
+arithmetic, exponential, geometric or linear (the default). `maxReceivesPerSecond` throttles
+delivery so a burst of publishes doesn't overwhelm your server. It's an average, not a strict cap. If
+publishing outpaces delivery, a backlog forms and latency rises.
+
+For HTTP/S endpoints only **5xx errors and 429** are retried. Every other error is permanent, and
+no retry follows. Messages that SNS holds back because of `maxReceivesPerSecond` don't use up
+retries.
+
+## Dead-letter queues
+
+A **dead-letter queue (DLQ)** for SNS is an ordinary SQS queue that you attach to a **subscription**,
+not to the topic, because delivery happens per subscription. That also tells you which endpoint
+failed. You attach it with a **redrive policy**:
+
+```json
+{ "deadLetterTargetArn": "arn:aws:sqs:us-east-2:123456789012:MyDeadLetterQueue" }
+```
+
+Rules to remember:
+
+- The subscription and the queue must be in the **same AWS account and Region**.
+- A standard topic's subscription uses a **standard** queue as its DLQ, and a FIFO topic's uses a
+  **FIFO** queue.
+- Set the DLQ's retention to the maximum, **14 days**, which AWS recommends. SNS's DLQ is an
+  ordinary queue, so the usual SQS retention rules apply.
+- If the DLQ is encrypted, it must use a **customer managed KMS key** whose key policy lets the SNS
+  service principal use it.
+- A DLQ catches **both** client-side and server-side failures.
+
+To empty a DLQ, either make it the event source of a Lambda function, or write your own consumer with
+the SQS API.
+
+### Alarm on the right metric
+
+SNS recommends a CloudWatch alarm on the DLQ's **`ApproximateNumberOfMessagesVisible`** metric, with
+a threshold of 1 or another value that suits your traffic. An alarm on `NumberOfMessagesSent` doesn't
+work here, because that metric doesn't count messages that SNS moves into the DLQ after failed
+deliveries. The alarm can itself notify an SNS topic, which delivers to email, SMS or a pager.
+
+You can also have SNS log successful and failed deliveries to CloudWatch Logs, to find out why
+deliveries failed.
+
+<Callout type="misconception">
+Subscribing a queue to a topic doesn't make delivery lossless. Delivery to the queue can fail, for
+instance when the queue policy blocks SNS, and with no DLQ on the subscription SNS discards the
+message. A DLQ on the *queue* doesn't help either, because that one catches messages the *consumer*
+couldn't process. A subscription's DLQ catches messages SNS couldn't *deliver*.
+</Callout>
+
+<Callout type="exam">
+"No message may be lost when a subscriber is unavailable" has two layers. For SQS and Lambda
+subscribers, SNS already retries for up to 23 days. For HTTP/S, tune the delivery policy to your
+server's capacity. In every case, add a **DLQ on the subscription** and an alarm on
+`ApproximateNumberOfMessagesVisible`. A DLQ in a different Region doesn't work, and neither does one
+attached to the topic.
+</Callout>
+
+## Practice scenarios
+
+<ScenarioDrill drill="sns-delivery" />
+
+## Key terms
+
+<KeyTerms>
+  <Term name="Delivery policy">The rules for how SNS retries a failed delivery: phases, delays and number of attempts. Only HTTP/S can customize it.</Term>
+  <Term name="Client-side error">A failure caused by stale subscription metadata, such as a deleted endpoint or a changed policy. SNS doesn't retry it.</Term>
+  <Term name="Server-side error">A failure in the system behind the endpoint. SNS retries it under the delivery policy.</Term>
+  <Term name="Redrive policy">The subscription attribute that names the dead-letter queue by ARN.</Term>
+  <Term name="Dead-letter queue">An SQS queue in the same account and Region that holds messages SNS couldn't deliver to a subscription.</Term>
+</KeyTerms>

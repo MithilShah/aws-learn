@@ -1,0 +1,126 @@
+---
+title: "What Is Amazon SNS? Topics and Pub/Sub Explained"
+navTitle: "What is Amazon SNS?"
+description: "Amazon SNS is a managed publish/subscribe service. Learn topics, subscriptions, A2A vs A2P messaging, supported endpoints and the limits designs start from."
+summary: "How SNS pushes one message to many subscribers, the endpoint types it supports, and the quotas every design starts from."
+order: 1
+sources:
+  - title: "What is Amazon SNS?"
+    url: https://docs.aws.amazon.com/sns/latest/dg/welcome.html
+  - title: "Creating a subscription to an Amazon SNS topic"
+    url: https://docs.aws.amazon.com/sns/latest/dg/sns-create-subscribe-endpoint-to-topic.html
+  - title: "Amazon Simple Notification Service endpoints and quotas"
+    url: https://docs.aws.amazon.com/general/latest/gr/sns.html
+  - title: "Publishing large messages with Amazon SNS"
+    url: https://docs.aws.amazon.com/sns/latest/dg/large-message-payloads.html
+lastVerified: 2026-12-07
+---
+
+**Amazon Simple Notification Service (Amazon SNS)** is a fully managed service that delivers
+messages from publishers to subscribers. Publishers talk to subscribers asynchronously by sending
+messages to a **topic**, which AWS describes as "a logical access point and communication channel."
+
+SQS and SNS are often mentioned together, and they solve different problems. An SQS queue *holds*
+messages until one consumer pulls them. An SNS topic *pushes* each message to everyone subscribed
+when it's published. It doesn't hold messages for a subscriber to pull later. This step covers
+how a topic works, what can subscribe to one, and the limits designs start from.
+
+The running example is an online store. When a customer places an order, the checkout service
+publishes one **order placed** event. Billing, shipping and analytics all need it, and checkout
+shouldn't know any of them exist.
+
+## Publishers, topics and subscribers
+
+<Figure
+  caption="One publisher, one topic, many subscribers of different types"
+  description="A checkout service publishes to an Amazon SNS topic named order-placed. The topic delivers a copy to six kinds of subscribers. Four are application-to-application endpoints: an SQS queue, a Lambda function, an HTTPS endpoint and a Firehose delivery stream. Two are application-to-person endpoints: email and mobile push or SMS."
+>
+  <Diagram width={640} height={290} label="Checkout publishes to the order-placed topic, which delivers to SQS, Lambda, HTTPS and Firehose endpoints, and to email and SMS">
+    <ServiceNode x={8} y={117} width={120} height={56} label="Checkout" sublabel="Publisher" tone="orange" />
+    <Arrow from={[128, 145]} to={[176, 145]} label="publish" />
+    <ServiceNode x={176} y={117} width={140} height={56} label="order-placed" sublabel="SNS topic" tone="pink" />
+    <Arrow from={[316, 130]} to={[392, 28]} />
+    <Arrow from={[316, 134]} to={[392, 74]} />
+    <Arrow from={[316, 140]} to={[392, 120]} />
+    <Arrow from={[316, 150]} to={[392, 166]} />
+    <Arrow from={[316, 156]} to={[392, 212]} />
+    <Arrow from={[316, 160]} to={[392, 258]} />
+    <ServiceNode x={392} y={8} width={160} height={40} label="SQS queue" sublabel="A2A" tone="violet" />
+    <ServiceNode x={392} y={54} width={160} height={40} label="Lambda function" sublabel="A2A" tone="orange" />
+    <ServiceNode x={392} y={100} width={160} height={40} label="HTTP/S endpoint" sublabel="A2A" tone="slate" />
+    <ServiceNode x={392} y={146} width={160} height={40} label="Firehose stream" sublabel="A2A" tone="teal" />
+    <ServiceNode x={392} y={192} width={160} height={40} label="Email" sublabel="A2P" tone="amber" />
+    <ServiceNode x={392} y={238} width={160} height={40} label="Mobile push, SMS" sublabel="A2P" tone="amber" />
+  </Diagram>
+</Figure>
+
+The pieces:
+
+- A **publisher** sends a message to a topic with `Publish`, or up to 10 messages at once with
+  `PublishBatch`. A publisher doesn't know who the subscribers are.
+- A **topic** has a name and an ARN. Access to it is controlled by IAM policies and a topic policy.
+- A **subscription** connects one endpoint to one topic. Delivery settings live on the
+  subscription, not the topic: its filter policy, its raw message delivery setting and its
+  dead-letter queue. Later steps use all three.
+- A **subscriber** is the endpoint. By default it receives every message published to the topic.
+
+SNS supports two kinds of messaging. **Application-to-application (A2A)** delivers to SQS queues,
+Lambda functions, HTTP/S endpoints and Amazon Data Firehose delivery streams, and to service
+providers such as Datadog, MongoDB and Splunk. **Application-to-person (A2P)** delivers to email,
+mobile push notifications and SMS text messages. Most of the SA Pro exam is about A2A.
+
+Some subscriptions need a confirmation step. HTTP/S endpoints, email addresses and AWS resources in
+other AWS accounts must confirm before they receive messages.
+
+## Standard topics and FIFO topics
+
+Like SQS, SNS has two topic types, chosen when you create the topic. A **standard topic** gives
+best-effort ordering and at-least-once delivery, and supports every endpoint type. A **FIFO topic**
+preserves order within a message group and drops duplicates, but delivers only to SQS queues.
+You can't convert one into the other, and a FIFO topic's name must end in `.fifo`. Step 4 covers
+FIFO topics.
+
+## Limits every design starts from
+
+| Limit | Default |
+|---|---|
+| Topics per account | **100,000** standard, **1,000** FIFO |
+| Subscriptions per topic | **12,500,000** standard, **100** FIFO |
+| Messages per `PublishBatch` | **10** |
+| Message size | **256 KiB** (262,144 bytes), configurable up to **1 MiB** with the topic's `MaximumMessageSize` |
+| Message header | 16 KiB |
+| Filter policies | **200** per topic, **10,000** per account |
+| Email delivery | **10** messages per second per email subscription, a hard limit |
+
+Two details come up in questions:
+
+- **Large messages.** If you raise `MaximumMessageSize` above 256 KiB, the topic accepts only SQS,
+  Lambda and Firehose subscriptions, with at most **100** subscriptions. For payloads over 1 MiB,
+  the **SNS Extended Client Library** (Java and Python) stores the payload in S3 and publishes a
+  reference, up to **2 GB**.
+- **Publish throughput.** Publish throughput is limited per account and Region, and it varies a lot:
+  **30,000** messages per second in US East (N. Virginia), **9,000** in US West (Oregon) and Europe
+  (Ireland), **1,500** for standard topics in several other large Regions, and **300** in the rest.
+  These are soft limits you can raise with a quota request.
+
+<Callout type="note">
+Older sources give the SNS message limit as 256 KB, with no way to change it. The current quota page
+says 256 KiB is the default and you can raise it to 1 MiB. Use the current page when sizing a design.
+</Callout>
+
+<Callout type="exam">
+SNS pushes and doesn't store. If a scenario says a subscriber might be offline, or must process at
+its own pace, a topic alone isn't the answer: put an SQS queue between the topic and the consumer
+(step 2). If it says "notify people" by email or SMS, that's A2P, which SNS handles directly.
+</Callout>
+
+## Key terms
+
+<KeyTerms>
+  <Term name="Publisher">The component that sends messages to a topic. It doesn't know who the subscribers are.</Term>
+  <Term name="Topic">A named access point that receives published messages and delivers them to its subscriptions.</Term>
+  <Term name="Subscription">The link between one endpoint and one topic, carrying that endpoint's filter policy, delivery settings and dead-letter queue.</Term>
+  <Term name="A2A messaging">Application-to-application delivery, to SQS, Lambda, HTTP/S, Firehose and service providers.</Term>
+  <Term name="A2P messaging">Application-to-person delivery, to email, mobile push and SMS.</Term>
+  <Term name="Extended Client Library">A library that stores a large payload in S3 and publishes a reference to it, up to 2 GB.</Term>
+</KeyTerms>

@@ -89,6 +89,13 @@ describe('the build', () => {
         '/aws-sa-pro/sqs/dead-letter-queues-and-retries/',
         '/aws-sa-pro/sqs/scaling-sqs-consumers/',
         '/aws-sa-pro/sqs/sqs-design-patterns/',
+        '/aws-sa-pro/sns/',
+        '/aws-sa-pro/sns/what-is-amazon-sns/',
+        '/aws-sa-pro/sns/fan-out-sns-to-sqs/',
+        '/aws-sa-pro/sns/sns-message-filtering/',
+        '/aws-sa-pro/sns/sns-fifo-topics/',
+        '/aws-sa-pro/sns/sns-delivery-retries-and-dlq/',
+        '/aws-sa-pro/sns/sns-design-patterns/',
       ].sort(),
     );
   });
@@ -256,7 +263,7 @@ describe('search index', () => {
     );
     // One journey (SQS): an overview plus six steps.
     const withBody = pages.filter((p) => p.root.querySelector('[data-pagefind-body]')).length;
-    expect(withBody).toBe(7);
+    expect(withBody).toBe(14);
     expect(indexed).toBe(withBody);
   });
 });

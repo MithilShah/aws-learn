@@ -1,0 +1,148 @@
+---
+title: "SNS Fan-Out to SQS: Queue Policy and Raw Delivery"
+navTitle: "Fan-out to SQS"
+description: "Fan out one SNS message to many SQS queues: why the pattern works, the queue policy it needs, raw message delivery and cross-account confirmation."
+summary: "How one topic feeds several queues, and the permissions and message-format settings that trip people up."
+order: 2
+sources:
+  - title: "What is Amazon SNS? (common scenarios)"
+    url: https://docs.aws.amazon.com/sns/latest/dg/welcome.html
+  - title: "Fanout Amazon SNS notifications to Amazon SQS queues for asynchronous processing"
+    url: https://docs.aws.amazon.com/sns/latest/dg/sns-sqs-as-subscriber.html
+  - title: "Amazon SNS raw message delivery"
+    url: https://docs.aws.amazon.com/sns/latest/dg/sns-large-payload-raw-message-delivery.html
+  - title: "Creating a subscription to an Amazon SNS topic"
+    url: https://docs.aws.amazon.com/sns/latest/dg/sns-create-subscribe-endpoint-to-topic.html
+  - title: "Amazon SNS code examples for FIFO topics"
+    url: https://docs.aws.amazon.com/sns/latest/dg/fifo-topic-code-examples.html
+  - title: "Configure KMS permissions for AWS services (Amazon SQS)"
+    url: https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-key-management.html
+lastVerified: 2026-12-07
+---
+
+**Fan-out** is the most common SNS pattern on the exam. A message published to a topic is replicated
+and pushed to several endpoints at once, and each endpoint processes its copy in parallel and
+independently. AWS's own example is an order: the application publishes one message when an order
+is placed, one subscribed queue feeds fulfillment, and another feeds a data warehouse for analysis.
+
+The most robust form subscribes **SQS queues** to the topic, one queue per consuming system. That
+combination covers both services' gaps. SNS pushes to many places at once, so no consumer polls
+for news. SQS holds each copy until its consumer is ready, so a consumer that is slow or offline
+doesn't lose the event.
+
+## How it works
+
+<Figure
+  caption="Fan-out to queues: one publish, one copy per queue, each consumer on its own schedule"
+  description="Checkout publishes an order-placed message to an SNS topic. The topic copies it to three SQS queues: billing, shipping and analytics. The analytics consumer is offline, so its queue holds the message until the consumer returns. Billing and shipping process their copies immediately."
+>
+  <Stepper
+    label="One order-placed message fanning out to three queues"
+    stages={[
+      { title: 'Checkout publishes once.', text: 'The checkout service sends one message to the order-placed topic. It knows nothing about billing, shipping or analytics.' },
+      { title: 'SNS copies the message to every queue.', text: 'Each subscribed queue receives its own copy, and the three deliveries happen in parallel.' },
+      { title: 'Each consumer works at its own pace.', text: 'Billing and shipping process their copies now. Analytics is offline, so its queue keeps the message until the consumer is back, and nothing is lost.' },
+    ]}
+  >
+    <Diagram width={640} height={240} label="Checkout publishes to the order-placed topic, which copies to billing, shipping and analytics queues, each feeding its own consumer; the analytics consumer is offline">
+      <ServiceNode x={8} y={92} width={116} height={56} label="Checkout" sublabel="Publisher" tone="orange" stage="1" />
+      <Arrow from={[124, 120]} to={[160, 120]} stage="1" />
+      <ServiceNode x={160} y={92} width={132} height={56} label="order-placed" sublabel="SNS topic" tone="pink" stage="1" />
+      <Arrow from={[292, 112]} to={[336, 44]} stage="2" />
+      <Arrow from={[292, 120]} to={[336, 120]} stage="2" />
+      <Arrow from={[292, 128]} to={[336, 196]} stage="2" />
+      <ServiceNode x={336} y={16} width={120} height={56} label="billing" sublabel="SQS queue" tone="violet" stage="2" />
+      <ServiceNode x={336} y={92} width={120} height={56} label="shipping" sublabel="SQS queue" tone="violet" stage="2" />
+      <ServiceNode x={336} y={168} width={120} height={56} label="analytics" sublabel="SQS queue" tone="violet" stage="2" />
+      <Arrow from={[456, 44]} to={[492, 44]} stage="3" />
+      <Arrow from={[456, 120]} to={[492, 120]} stage="3" />
+      <Arrow from={[456, 196]} to={[492, 196]} dashed stage="3" />
+      <ServiceNode x={492} y={16} width={140} height={56} label="Billing" sublabel="Processing now" tone="teal" stage="3" />
+      <ServiceNode x={492} y={92} width={140} height={56} label="Shipping" sublabel="Processing now" tone="teal" stage="3" />
+      <ServiceNode x={492} y={168} width={140} height={56} label="Analytics" sublabel="Offline, message waits" tone="red" stage="3" />
+    </Diagram>
+  </Stepper>
+</Figure>
+
+Three properties follow from the design:
+
+- **The publisher is decoupled from the consumers.** To add a fourth consumer, subscribe a fourth
+  queue. The checkout service doesn't change.
+- **Each consumer is isolated.** A slow or failing consumer backs up only its own queue. The others
+  keep going.
+- **Each queue can scale and retry on its own.** Each consumer gets the SQS features from that
+  journey: its own visibility timeout, its own dead-letter queue and its own scaling.
+
+The same fan-out works with Lambda functions, HTTP/S endpoints and Firehose delivery streams. The
+difference is what happens when a subscriber is down. A queue holds the message. Other endpoints
+rely on SNS's delivery retries (step 5).
+
+## Permissions: the queue policy
+
+Creating the subscription isn't enough. The queue must allow SNS to send to it. The queue's access
+policy grants `sqs:SendMessage` to the SNS service principal, `sns.amazonaws.com`, with a condition
+that names the topic:
+
+```json
+{
+  "Effect": "Allow",
+  "Principal": { "Service": "sns.amazonaws.com" },
+  "Action": "sqs:SendMessage",
+  "Resource": "<queue ARN>",
+  "Condition": { "ArnEquals": { "aws:SourceArn": "<topic ARN>" } }
+}
+```
+
+The `aws:SourceArn` condition limits the grant to your topic. Without it, any SNS topic in any
+account could send to the queue. When the delivery fails because of a missing or wrong policy, SNS
+treats it as a client-side error and doesn't retry (step 5).
+
+If the queue is encrypted with SSE-KMS, it has to use a **customer managed KMS key**, and the key
+policy must let `sns.amazonaws.com` call `kms:Decrypt` and `kms:GenerateDataKey`. The AWS managed
+key can't be opened up to SNS this way. For cross-account fan-out, the account that owns the topic is not the account that owns the
+queue, so the subscription must be **confirmed**, because AWS resources in other accounts need
+confirmation before they receive messages.
+
+## Message format: the JSON envelope and raw delivery
+
+By default SNS wraps each message in a JSON document and puts that document in the SQS message body.
+The envelope has `Type`, `MessageId`, `TopicArn`, `Subject`, `Message`, `Timestamp`, a `Signature`
+and an `UnsubscribeURL`. Your consumer has to parse the envelope and then read `Message`.
+
+**Raw message delivery** is a subscription setting. When it's on for an SQS subscription, SNS strips
+its metadata and delivers the published message as-is, so the queue message body is exactly what the
+publisher sent. It's available for SQS, HTTP/S and Firehose subscriptions. Set the
+`RawMessageDelivery` attribute to `true` with `SetSubscriptionAttributes`.
+
+One limit matters. With raw delivery on for SQS, **at most 10 message attributes** are delivered.
+SNS treats a message with more than 10 as a client-side error and discards it. To send more than 10
+attributes, turn raw delivery off.
+
+<Callout type="misconception">
+Fan-out doesn't make the downstream work happen exactly once. Standard topics deliver at least once,
+so an SQS consumer behind a standard topic can see a duplicate and has to be idempotent. Order
+isn't guaranteed either. For ordering and de-duplication through the topic, you need a FIFO topic
+(step 4).
+</Callout>
+
+<Callout type="exam">
+"Several systems must each process every event, and a slow one must not hold up the others" is
+**SNS topic plus one SQS queue per system**. The wrong answers are one shared queue (each message
+goes to only one consumer), the publisher calling each system directly (tight coupling, and a
+failure in one blocks the rest), and subscribing Lambda functions straight to the topic when the
+scenario needs buffering for bursts or an offline consumer.
+</Callout>
+
+## Practice scenarios
+
+<ScenarioDrill drill="sns-fanout" />
+
+## Key terms
+
+<KeyTerms>
+  <Term name="Fan-out">Publishing one message to a topic so that each subscriber gets its own copy.</Term>
+  <Term name="Queue access policy">The resource policy on an SQS queue. For fan-out it allows the SNS service principal to call sqs:SendMessage for a specific topic.</Term>
+  <Term name="aws:SourceArn">A policy condition that limits a grant to requests coming from one named resource, such as one SNS topic.</Term>
+  <Term name="Raw message delivery">A subscription setting that delivers the original message without the SNS JSON envelope.</Term>
+  <Term name="Subscription confirmation">The step that proves an HTTP/S endpoint, email address or cross-account resource agrees to receive messages.</Term>
+</KeyTerms>

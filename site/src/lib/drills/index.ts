@@ -7,9 +7,10 @@
  */
 import type { Drill } from '../scenario-drill';
 import { kitDemo } from './kit-demo';
+import { snsDelivery, snsDesign, snsFanout, snsFifo, snsFiltering } from './sns';
 import { sqsDeadLetter, sqsDesign, sqsScaling, sqsStandardVsFifo, sqsVisibility } from './sqs';
 
-export const drills: readonly Drill[] = [kitDemo, sqsStandardVsFifo, sqsVisibility, sqsDeadLetter, sqsScaling, sqsDesign];
+export const drills: readonly Drill[] = [kitDemo, sqsStandardVsFifo, sqsVisibility, sqsDeadLetter, sqsScaling, sqsDesign, snsFanout, snsFiltering, snsFifo, snsDelivery, snsDesign];
 
 export function getDrill(id: string): Drill | undefined {
   return drills.find((d) => d.id === id);

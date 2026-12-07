@@ -1,0 +1,50 @@
+---
+title: "Amazon SNS Tutorial for Solutions Architects"
+navTitle: "Overview"
+description: "Learn Amazon SNS in depth: topics, SQS fan-out, filter policies, FIFO topics, delivery retries and dead-letter queues, and the SA Pro exam decisions."
+summary: "A six-step journey through Amazon SNS, from topics and fan-out to the delivery guarantees tested on the SA Pro exam."
+sources:
+  - title: "What is Amazon SNS?"
+    url: https://docs.aws.amazon.com/sns/latest/dg/welcome.html
+  - title: "AWS Certified Solutions Architect - Professional (SAP-C03) exam guide"
+    url: https://docs.aws.amazon.com/aws-certification/latest/solutions-architect-professional-03/solutions-architect-professional-03.html
+  - title: "Content Domain 1: Architecture Design and Implementation Built for the Cloud"
+    url: https://docs.aws.amazon.com/aws-certification/latest/solutions-architect-professional-03/solutions-architect-professional-03-domain1.html
+lastVerified: 2026-12-07
+---
+
+**Amazon Simple Notification Service (Amazon SNS)** is AWS's fully managed publish/subscribe
+service. A publisher sends a message to a topic once, and SNS delivers a copy to every subscriber:
+queues, functions, HTTPS endpoints, delivery streams, email addresses and phones.
+
+This journey covers SNS at the depth of the **AWS Certified Solutions Architect - Professional
+(SAP-C03)** exam. Skill 1.1.1 of the exam guide asks you to design event-driven architectures with
+appropriate messaging patterns such as idempotency, ordering and delivery guarantees, and names
+Amazon SNS among its examples. Skill 5.3.4 covers alerting, which SNS delivers.
+
+Across six steps you'll go from *what a topic is* through *fan-out to SQS queues*, *filter
+policies*, *FIFO topics*, and *delivery retries and dead-letter queues*, to *where SNS fits next to
+SQS, EventBridge and Kinesis* and how to secure it. Every step uses exact limits from the AWS
+documentation and cites its sources. Steps 2 to 6 end with practice scenarios, where every option
+is explained, right or wrong.
+
+The running example is the online store from the SQS journey. When an order is placed, one event
+reaches billing, shipping and analytics, and a CloudWatch alarm pages the on-call engineer when
+something breaks. If you haven't read the SQS journey, you can still follow this one: each step
+explains the queue behavior it relies on.
+
+<Callout type="note">
+Some SNS limits changed recently. The maximum message size is now configurable up to 1 MiB, and
+older material that says 256 KB is out of date for topics you configure. Where AWS pages disagree,
+the step says which page it follows. Check the quota pages for your Region before you size a design.
+</Callout>
+
+## Key terms
+
+<KeyTerms>
+  <Term name="Amazon SNS">A fully managed publish/subscribe messaging service that delivers each published message to every subscriber of a topic.</Term>
+  <Term name="Topic">A logical access point and communication channel. Publishers send to it, and subscribers receive from it.</Term>
+  <Term name="Subscription">The link between a topic and an endpoint, with its own filter policy, delivery settings and dead-letter queue.</Term>
+  <Term name="Fan-out">Delivering one published message to many subscribers in parallel.</Term>
+  <Term name="FIFO topic">A topic that preserves order within a message group and drops duplicates. It delivers only to SQS queues.</Term>
+</KeyTerms>
