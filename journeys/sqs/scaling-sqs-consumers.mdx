@@ -136,22 +136,34 @@ so their **dwell time** (from arrival to processing) climbs. This is the **noisy
 problem.
 
 **Fair queues** fix it on a standard queue without any consumer changes. Producers set
-`MessageGroupId` to the tenant ID, and SQS watches how each tenant is using the consumers. It marks a
-tenant as a noisy neighbor when, approximately:
+`MessageGroupId` to the tenant ID, and SQS watches how each tenant is using the consumers. A message
+is **in flight** from the moment a consumer receives it until the consumer deletes it, so a tenant's
+in-flight count is how many of its messages are being worked on right now.
 
-- the tenant has more than **10%** of the queue's in-flight messages and at least **30** of its own
-  in flight, or
-- the tenant's recent share of total consumer processing time exceeds **10%**.
+SQS marks a tenant as a noisy neighbor when **either** of these is true. Both thresholds are
+approximate, because SQS is a distributed system:
+
+- **Too many messages at once.** The tenant has **both** more than **10%** of all the queue's
+  in-flight messages **and** at least **30** in flight itself. The 30-message minimum means a tenant
+  isn't flagged just because the queue is almost idle.
+- **Too much consumer time.** The tenant's recent share of the consumers' total processing time is
+  more than **10%**. This catches a tenant with only a few messages in flight whose messages are
+  very slow.
+
+For example, say 200 messages are in flight. Tenant A has 60, which is 30% of the total and more than
+30 messages, so A is a noisy neighbor. Tenant B has 25, which is 12.5% but under the 30-message
+minimum, so B isn't flagged by the first rule. B would still be flagged by the second rule if its
+messages used more than 10% of the consumers' processing time.
 
 From then on, consumers receive quiet tenants' messages first whenever any are waiting. The noisy
-tenant's messages aren't dropped or throttled; they wait longer until its backlog clears or nothing
-of its has been in flight for 5 minutes. Fair queues don't limit throughput or add API latency, and
-CloudWatch metrics such as `ApproximateNumberOfMessagesVisibleInQuietGroups` show the quiet tenants'
-backlog separately.
+tenant's messages aren't dropped or throttled. They wait longer, until its backlog is consumed or
+none of its messages has been in flight for 5 minutes. Fair queues don't limit throughput or add API
+latency, and CloudWatch metrics such as `ApproximateNumberOfMessagesVisibleInQuietGroups` show the
+quiet tenants' backlog separately.
 
 The docs suggest fair queues when the queue is multi-tenant, high-throughput, and dwell time is part
-of your quality of service. Consumers also need enough concurrency for one tenant's share of in-flight
-messages to stand out.
+of your quality of service. Consumers also need enough concurrency for one tenant's share of
+in-flight messages to stand out.
 
 <Callout type="misconception">
 `MessageGroupId` means different things on the two queue types. On a FIFO queue it defines ordering
