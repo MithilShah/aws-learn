@@ -1,0 +1,58 @@
+---
+title: "Amazon EventBridge Tutorial for Solutions Architects"
+navTitle: "Overview"
+description: "Learn Amazon EventBridge in depth: event buses, patterns, retries and replay, FIFO ordering, cross-account and cross-Region routing, and automated operations."
+summary: "A six-step journey through Amazon EventBridge, from events and buses to cross-account routing and the operational patterns tested on the SA Pro exam."
+sources:
+  - title: "What Is Amazon EventBridge?"
+    url: https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-what-is.html
+  - title: "AWS Certified Solutions Architect - Professional (SAP-C03) exam guide"
+    url: https://docs.aws.amazon.com/aws-certification/latest/solutions-architect-professional-03/solutions-architect-professional-03.html
+  - title: "Content Domain 1: Architecture Design and Implementation Built for the Cloud"
+    url: https://docs.aws.amazon.com/aws-certification/latest/solutions-architect-professional-03/solutions-architect-professional-03-domain1.html
+  - title: "Content Domain 5: Operational Excellence and Automation"
+    url: https://docs.aws.amazon.com/aws-certification/latest/solutions-architect-professional-03/solutions-architect-professional-03-domain5.html
+lastVerified: 2026-12-13
+---
+
+**Amazon EventBridge** is AWS's serverless event router. Producers emit events, which are JSON
+records that something happened, and EventBridge delivers each one to the consumers whose patterns
+match its content. AWS services send their events to it with no setup, SaaS partners connect to it
+directly, and your applications publish with one API call.
+
+This journey covers EventBridge at the depth of the **AWS Certified Solutions Architect -
+Professional (SAP-C03)** exam. Three skills in the exam guide name it or its job:
+
+- **1.1.1**: design event-driven architectures with appropriate idempotency, ordering and delivery
+  guarantees. EventBridge is the first example.
+- **1.1.5**: implement cross-account and cross-Region event routing with event buses and event
+  forwarding.
+- **5.4.1**: implement health monitoring and operational responses, with CloudWatch alarms,
+  EventBridge, Systems Manager and Service Quotas.
+
+Across six steps you'll go from *what an event and a bus are* through *event patterns*, *retries,
+dead-letter queues and replay*, *ordering and deduplication* and *cross-account and cross-Region
+routing*, to *automated operations and choosing between a bus, a pipe and a schedule*. Every step
+uses exact limits from the AWS documentation and cites its sources. Steps 2 to 6 end with practice
+scenarios, where every option is explained, right or wrong.
+
+The running example is the online store from the SQS and SNS journeys. A platform team runs an
+`orders` bus. Fulfillment, billing and analytics consume its events from their own accounts, and an
+operations account reacts to alarms and AWS Health events from all of them.
+
+<Callout type="note">
+EventBridge now offers two kinds of custom bus. **Custom Event Bus - Classic** routes with rules
+and targets, and is what most existing designs and practice questions use. The newer **Custom Event
+Bus** routes with subscribers, retains events, and supports ordering and deduplication. Each step
+says which bus a feature belongs to. Step 1 compares them.
+</Callout>
+
+## Key terms
+
+<KeyTerms>
+  <Term name="Amazon EventBridge">A serverless service that routes events from AWS services, SaaS partners and applications to targets by their content.</Term>
+  <Term name="Event bus">A router that receives events and delivers them to matching rules or subscribers.</Term>
+  <Term name="Event pattern">A JSON document that selects events by the values of their fields.</Term>
+  <Term name="Target">The resource that receives a matching event, such as an SQS queue, a Lambda function or another event bus.</Term>
+  <Term name="Event forwarding">Sending events from a bus to a bus in another account or Region.</Term>
+</KeyTerms>

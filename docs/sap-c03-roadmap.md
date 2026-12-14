@@ -45,7 +45,7 @@ ones get added as they're needed.
 |---|---|---|---|---|---|
 | 1 | `sqs` | Amazon SQS | Application Integration | 1.1.1, 1.1.9, 1.1.13 | Live |
 | 2 | `sns` | Amazon SNS | Application Integration | 1.1.1, 5.3.4 | Live |
-| 3 | `eventbridge` | Amazon EventBridge | Application Integration | 1.1.1, 1.1.5, 5.4.1 | |
+| 3 | `eventbridge` | Amazon EventBridge | Application Integration | 1.1.1, 1.1.5, 5.4.1 | Live |
 | 4 | `kinesis` | Amazon Kinesis Data Streams and Data Firehose | Analytics | 1.1.1, 1.1.3 | |
 | 5 | `lambda` | AWS Lambda | Compute | 1.1.3, 1.1.9, 3.1.2, 5.4.4 | |
 | 6 | `dynamodb` | Amazon DynamoDB | Database | 1.1.2, 1.5.3, 1.5.4, 1.5.6, 3.2.3, 3.4.3 | |
@@ -135,11 +135,11 @@ already covered by a live journey.
 
 | Skill | Topic (short) | Journey |
 |---|---|---|
-| 1.1.1 | Event-driven messaging: idempotency, ordering, delivery | `sqs` ✓ (queues), `sns` ✓, `eventbridge`, `kinesis` |
+| 1.1.1 | Event-driven messaging: idempotency, ordering, delivery | `sqs` ✓ (queues), `sns` ✓, `eventbridge` ✓, `kinesis` |
 | 1.1.2 | Stateless apps, externalized state | `dynamodb`, `elasticache`, `s3` |
 | 1.1.3 | Serverless data pipelines | `kinesis`, `lambda`, `glue-athena` |
 | 1.1.4 | Durable multi-step workflows | `step-functions`, `lambda` (durable functions) |
-| 1.1.5 | Cross-account and cross-Region event routing | `eventbridge` |
+| 1.1.5 | Cross-account and cross-Region event routing | `eventbridge` ✓ |
 | 1.1.6 | Container orchestration | `ecs`, `eks` |
 | 1.1.7 | Service mesh and service networking | `vpc-lattice` |
 | 1.1.8 | Container image scanning and lifecycle | `ecs` (ECR) |
@@ -265,7 +265,7 @@ already covered by a live journey.
 | 5.3.5 | AI/ML and agent monitoring | `bedrock-agentcore`, `sagemaker-inference` |
 | 5.3.6 | Synthetic and real-user monitoring | `observability` |
 | 5.3.7 | SLOs | `observability` |
-| 5.4.1 | Health monitoring and operational response | `operations-automation`, `eventbridge` |
+| 5.4.1 | Health monitoring and operational response | `operations-automation`, `eventbridge` ✓ |
 | 5.4.2 | Controlled remediation (circuit breakers, backoff) | `resilience-engineering`, `sqs` ✓ (retries, DLQs) |
 | 5.4.3 | Auto scaling policies | `operations-automation` |
 | 5.4.4 | Automated failure recovery | `operations-automation`, `lambda` |

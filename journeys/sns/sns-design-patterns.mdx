@@ -19,6 +19,8 @@ sources:
     url: https://docs.aws.amazon.com/general/latest/gr/sns.html
   - title: "Amazon SNS dead-letter queues"
     url: https://docs.aws.amazon.com/sns/latest/dg/sns-dead-letter-queues.html
+  - title: "How EventBridge retries delivering events"
+    url: https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-rule-retry-policy.html
 lastVerified: 2026-12-07
 ---
 
@@ -35,13 +37,16 @@ to ask each time is *who receives the message, and what happens if they aren't r
 |---|---|---|---|---|
 | Model | Publish/subscribe, **push** to every subscriber | Queue, consumers **pull** | Event bus that routes events by rules to targets | Ordered stream that consumers read |
 | Who gets a message | Every subscriber, or those matching a filter policy | One consumer per message | Every target whose rule matches | Every consumer application that reads the stream |
-| If a consumer is down | Retries, then a subscription DLQ | The message waits in the queue | Covered in the EventBridge journey | Data stays in the stream for its retention period |
+| If a consumer is down | Retries, then a subscription DLQ | The message waits in the queue | Retries (24 hours by default on a Classic rule), then a target DLQ | Data stays in the stream for its retention period |
 | Typical use | Fan-out, alerts, notifying people | Buffering, load leveling, work queues | Routing events from AWS services and SaaS, with rules | High-volume ordered data, replay, analytics |
 
 The two services this journey is about combine well. SNS provides the one-to-many push, and SQS
 provides the buffer in front of each consumer, which is why fan-out to queues is the default
-pattern. EventBridge and Kinesis get their own journeys later in this series. Until then, treat the
-last two columns as a pointer to what to look for in a scenario, not as a full comparison.
+pattern. The
+<StepLink service="eventbridge" step="eventbridge-design-patterns">EventBridge journey</StepLink>
+compares EventBridge with the others in depth. Kinesis gets its own journey later in this series.
+Until then, treat the last column as a pointer to what to look for in a scenario, not as a full
+comparison.
 
 <Callout type="exam">
 Read the verbs. "Notify" or "alert" people points to SNS. "Distribute the same event to several
@@ -125,7 +130,9 @@ This journey covered SNS for skill 1.1.1 and skill 5.3.4 of the SAP-C03 exam gui
 that sits behind most SNS fan-out, read the
 <StepLink service="sqs" step="what-is-amazon-sqs">SQS journey</StepLink>, and its
 <StepLink service="sqs" step="sqs-design-patterns">design patterns step</StepLink> for the other side
-of the fan-out pattern. **Amazon EventBridge** is next in the series, then **Amazon Kinesis**.
+of the fan-out pattern. Next in the series is
+<StepLink service="eventbridge" step="what-is-amazon-eventbridge">Amazon EventBridge</StepLink>,
+then **Amazon Kinesis**.
 
 ## Key terms
 

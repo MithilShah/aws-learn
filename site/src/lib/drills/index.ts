@@ -6,11 +6,18 @@
  * component refuses to build with an unknown id or an invalid drill.
  */
 import type { Drill } from '../scenario-drill';
+import {
+  eventbridgeCrossAccount,
+  eventbridgeDelivery,
+  eventbridgeDesign,
+  eventbridgeOrdering,
+  eventbridgePatterns,
+} from './eventbridge';
 import { kitDemo } from './kit-demo';
 import { snsDelivery, snsDesign, snsFanout, snsFifo, snsFiltering } from './sns';
 import { sqsDeadLetter, sqsDesign, sqsScaling, sqsStandardVsFifo, sqsVisibility } from './sqs';
 
-export const drills: readonly Drill[] = [kitDemo, sqsStandardVsFifo, sqsVisibility, sqsDeadLetter, sqsScaling, sqsDesign, snsFanout, snsFiltering, snsFifo, snsDelivery, snsDesign];
+export const drills: readonly Drill[] = [kitDemo, sqsStandardVsFifo, sqsVisibility, sqsDeadLetter, sqsScaling, sqsDesign, snsFanout, snsFiltering, snsFifo, snsDelivery, snsDesign, eventbridgePatterns, eventbridgeDelivery, eventbridgeOrdering, eventbridgeCrossAccount, eventbridgeDesign];
 
 export function getDrill(id: string): Drill | undefined {
   return drills.find((d) => d.id === id);

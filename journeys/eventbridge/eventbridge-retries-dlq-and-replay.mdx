@@ -1,0 +1,165 @@
+---
+title: "EventBridge Retries, Dead-Letter Queues and Replay"
+navTitle: "Retries, DLQs and replay"
+description: "How EventBridge retries failed deliveries, which errors skip retries, how dead-letter queues differ by bus, and how archives and retention replay events."
+summary: "Retry policies, dead-letter queues, archive and replay on Classic buses, retention and starting positions on the Custom Event Bus, and idempotent consumers."
+order: 3
+sources:
+  - title: "How EventBridge retries delivering events"
+    url: https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-rule-retry-policy.html
+  - title: "Using dead-letter queues to process undelivered events in EventBridge"
+    url: https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-rule-dlq.html
+  - title: "Retry policies and dead-letter queues"
+    url: https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-custom-bus-retry.html
+  - title: "Archiving and replaying events in Amazon EventBridge"
+    url: https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-archive.html
+  - title: "Replaying retained events to a subscriber"
+    url: https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-custom-bus-replay.html
+  - title: "Migrating from Custom Event Bus - Classic to the Custom Event Bus"
+    url: https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-custom-bus-migrate.html
+  - title: "Delivery level for AWS service events"
+    url: https://docs.aws.amazon.com/eventbridge/latest/ref/event-delivery-level.html
+  - title: "Amazon EventBridge quotas"
+    url: https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-quota.html
+lastVerified: 2026-12-13
+---
+
+`PutEvents` succeeds when EventBridge accepts the event. It doesn't tell you the event was
+delivered. Delivery to each target happens afterward and can fail: a Lambda function is throttled,
+a role lost a permission, or an HTTP endpoint is down. This step covers what EventBridge does then,
+how to keep the events it gives up on, and how to send past events again.
+
+## Delivery is at least once
+
+Two hops can each fail or repeat:
+
+- **AWS service to EventBridge.** Each AWS service sends its events with either **best effort**
+  delivery, where an event can rarely be lost, or **durable** delivery, where the service attempts
+  to deliver at least once. CloudWatch, for example, guarantees delivery of alarm state change
+  events.
+- **EventBridge to the target.** EventBridge retries failed deliveries under a retry policy, so a
+  target can receive the same event more than once.
+
+So consumers must be **idempotent**. Use the event's `id`, or a business key such as the order ID,
+to recognize an event you've already processed. The Custom Event Bus adds publish-time
+deduplication and ordered delivery, which step 4 covers.
+
+## Retry policies
+
+| | Classic rule target | Custom Event Bus subscriber |
+|---|---|---|
+| Default | **24 hours** and **185** attempts | **300 seconds** and **5** attempts |
+| `MaximumEventAgeInSeconds` range | 60 to 86,400 | 60 to 86,400 |
+| `MaximumRetryAttempts` range | 0 to 185 | 0 to 185 |
+| When retries run out | Dead-letter queue if set, otherwise **dropped** | Dead-letter record if set, otherwise **dropped** and counted in `EventsDropped` |
+
+Delivery stops at whichever limit is reached first. A Classic target retries with exponential
+backoff and jitter, a randomized delay. The defaults differ by a factor of almost 300,
+which matters when you move a rule to a subscriber. If the design relied on a day of retries
+during a target outage, set `MaximumEventAgeInSeconds` to 86,400 on the subscriber. Otherwise
+events that fail for more than five minutes go to the dead-letter queue instead of being delivered
+late.
+
+**Some errors skip the retries on a Classic bus.** A missing permission on the target, a target that
+no longer exists, or an address that fails DNS lookup won't succeed on a retry. EventBridge sends
+those events straight to the target's dead-letter queue, if it has one. On a Custom Event Bus every
+failure that reaches the dead-letter queue was retried first, and failures inside EventBridge itself
+are retried without limit.
+
+<Figure
+  caption="A failed delivery on a Classic rule: retries, dead-letter queue, alarm and resend"
+  description="Four stages. EventBridge tries to deliver an OrderPlaced event to the fulfillment queue and fails. It retries with exponential backoff for up to 24 hours and 185 attempts. When the retries run out, the event goes to the target's dead-letter queue, a standard SQS queue, with attributes that give the error code and the rule. A CloudWatch alarm on the dead-letter queue notifies the on-call engineer, who fixes the cause and resends the events."
+>
+  <Stepper
+    label="What happens to an event that can't be delivered"
+    stages={[
+      { title: 'Delivery fails.', text: 'The target returns an error or doesn\u2019t respond. A permissions or missing-resource error skips straight to stage 3.' },
+      { title: 'EventBridge retries.', text: 'With exponential backoff and jitter, for up to 24 hours and 185 attempts on a Classic target by default.' },
+      { title: 'Retries run out.', text: 'The event goes to the target\u2019s dead-letter queue, with RULE_ARN, TARGET_ARN, ERROR_CODE and EXHAUSTED_RETRY_CONDITION attributes. Without a dead-letter queue it is dropped.' },
+      { title: 'Someone acts on it.', text: 'An alarm on the dead-letter queue pages the on-call engineer, who fixes the cause and resends the events, for example with a Lambda function reading the queue.' },
+    ]}
+  >
+    <Diagram width={640} height={160} label="EventBridge delivery attempt, retries, dead-letter queue, alarm and resend">
+      <ServiceNode x={8} y={52} width={108} height={56} label="Delivery" sublabel="Attempt fails" tone="red" stage="1" />
+      <Arrow from={[116, 80]} to={[140, 80]} stage="2" />
+      <ServiceNode x={140} y={52} width={132} height={56} label="Retries" sublabel="Up to 24 hours" tone="amber" stage="2" />
+      <Arrow from={[272, 80]} to={[296, 80]} stage="3" />
+      <ServiceNode x={296} y={52} width={132} height={56} label="DLQ" sublabel="Standard SQS queue" tone="violet" stage="3" />
+      <Arrow from={[428, 80]} to={[452, 80]} stage="4" />
+      <ServiceNode x={452} y={52} width={84} height={56} label="Alarm" sublabel="CloudWatch" tone="slate" stage="4" />
+      <Arrow from={[536, 80]} to={[556, 80]} stage="4" />
+      <ServiceNode x={556} y={52} width={76} height={56} label="Resend" sublabel="After fix" tone="teal" stage="4" />
+    </Diagram>
+  </Stepper>
+</Figure>
+
+## Dead-letter queues
+
+Both buses use an SQS queue to hold what they couldn't deliver, but the details differ.
+
+| | Classic rule target | Custom Event Bus subscriber |
+|---|---|---|
+| Attached to | Each **target** of a rule | Each **subscriber**, with `OnFailureConfiguration` |
+| Queue type | **Standard only**. FIFO isn't supported | Standard, or **FIFO for a FIFO subscriber** so records for one group stay in order |
+| Contents | The **event**, with attributes such as `ERROR_CODE` and `EXHAUSTED_RETRY_CONDITION` | A **record** about the failure, listing the failed event IDs, not the events |
+| Permission | Queue policy allowing `events.amazonaws.com` to call `sqs:SendMessage`, conditioned on the rule ARN | The subscriber's delivery **role** needs `sqs:SendMessage` on the queue |
+| Resend | Read the queue, for example with a Lambda function, and send again | Create a subscriber that replays those event IDs from the bus's retention |
+
+A Classic rule's dead-letter queue must be in the **same Region** as the rule. It can be in another
+account, if that queue's policy allows EventBridge. On a Classic bus, CloudWatch reports `InvocationsSentToDLQ` and `InvocationsFailedToBeSentToDLQ`.
+The second one means events are being lost, usually because the queue policy doesn't allow
+EventBridge. On a Custom Event Bus, the matching metric is `OnFailureDestinationFailed`.
+
+## Replaying past events
+
+Replay sends events again: to recover after a bug, to fill a new consumer with history, or to test
+a change against real traffic.
+
+**Classic: archive and replay.** An **archive** collects events from one bus, optionally filtered by
+a pattern, and keeps them for a retention period you set, or **indefinitely** by default. A
+**replay** sends archived events from a time range back to the **source bus**, to all rules or only
+the ones you name. Know these details:
+
+- Events can take a while to reach the archive. AWS recommends waiting **10 minutes** before you
+  replay a recent window.
+- A replay isn't in order. It processes the range one minute at a time.
+- Each account can run **10** concurrent replays per Region.
+- Replayed events carry a `replay-name` field. A managed rule stops replayed events from being
+  archived again.
+
+**Custom Event Bus: retention and a starting position.** There's no separate replay API. The bus
+already keeps every event for its retention period, so you create a subscriber with a starting
+position of `POINT_IN_TIME` (a timestamp, or `HORIZON` for the oldest retained event) and an
+optional end point. A subscriber with no end point catches up to live traffic and keeps going.
+Each delivered event's `aws:DeliveryType` is `LIVE` or `REPLAY`. Up to 5 subscribers per bus can
+replay at the same time.
+
+<Callout type="misconception">
+A Classic rule created today sees nothing that happened yesterday. If a new consumer needs past
+events from a Classic bus, an archive must have been collecting them already. On a Custom Event Bus,
+a new subscriber can start from any point inside the retention window, so retention must be long
+enough for the history you might need.
+</Callout>
+
+<Callout type="exam">
+"Events must not be lost when a target is unavailable" means a **retry policy long enough for the
+outage plus a dead-letter queue** on the target or subscriber, and an alarm on the queue. "Reprocess
+last week's events after fixing a bug" means **archive and replay** on a Classic bus, or a
+**point-in-time subscriber** on a Custom Event Bus. A FIFO queue as a Classic rule's dead-letter
+queue is always wrong.
+</Callout>
+
+## Practice scenarios
+
+<ScenarioDrill drill="eventbridge-delivery" />
+
+## Key terms
+
+<KeyTerms>
+  <Term name="Retry policy">The maximum event age and number of attempts for delivering to one target. Delivery stops at whichever comes first.</Term>
+  <Term name="Dead-letter queue">An SQS queue that receives events, or records of events, that EventBridge couldn't deliver after its retries.</Term>
+  <Term name="Archive">On a Classic bus, a store of events from one bus, filtered by an optional pattern, kept for a set time or indefinitely.</Term>
+  <Term name="Replay">Sending archived events from a time range back to their source bus.</Term>
+  <Term name="Starting position">Where a Custom Event Bus subscriber starts reading: LATEST, or a point in time inside the retention window.</Term>
+  <Term name="Idempotent consumer">A consumer that gives the same result when it receives the same event more than once.</Term>
+</KeyTerms>

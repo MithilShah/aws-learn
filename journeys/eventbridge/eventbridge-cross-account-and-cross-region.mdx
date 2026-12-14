@@ -1,0 +1,172 @@
+---
+title: "EventBridge Cross-Account and Cross-Region Routing"
+navTitle: "Cross-account and Region"
+description: "Route events across AWS accounts and Regions with EventBridge: bus policies, forwarding rules, the one-hop limit, AWS RAM sharing and global endpoints."
+summary: "Bus-to-bus forwarding, resource policies and IAM roles, sharing a Custom Event Bus with AWS RAM, and global endpoints for Regional failover."
+order: 5
+sources:
+  - title: "Sending and receiving events between AWS accounts in Amazon EventBridge"
+    url: https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-cross-account.html
+  - title: "Sending and receiving events between AWS Regions in Amazon EventBridge"
+    url: https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-cross-region.html
+  - title: "Permissions for event buses in Amazon EventBridge"
+    url: https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-event-bus-perms.html
+  - title: "Sharing a Custom Event Bus with other accounts"
+    url: https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-custom-bus-sharing.html
+  - title: "Event bus target: bus to bus"
+    url: https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-custom-bus-target-bus.html
+  - title: "Making applications Regional-fault tolerant with global endpoints in EventBridge"
+    url: https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-global-endpoints.html
+  - title: "Using dead-letter queues to process undelivered events in EventBridge"
+    url: https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-rule-dlq.html
+  - title: "Amazon EventBridge FAQs"
+    url: https://aws.amazon.com/eventbridge/faqs/
+lastVerified: 2026-12-13
+---
+
+Large organizations run one workload per account, often in several Regions. Events still need to
+cross those lines. Checkout's OrderPlaced event has to reach fulfillment and billing in their own
+accounts, and an operations account wants alarm events from every workload account. Skill 1.1.5
+of the exam guide covers this: cross-account and cross-Region event routing with event buses and
+event forwarding.
+
+The two bus products solve it differently. A Classic bus **forwards** events to a bus in the other
+account. A Custom Event Bus is **shared**, and the other account subscribes to it.
+
+## Classic: forwarding from bus to bus
+
+A rule's target can be an **event bus in another account or Region**. Forwarding takes two settings:
+
+1. **On the receiving bus**, a **resource-based policy** allows the sender to call `PutEvents`. You
+   can name account IDs, or grant a whole AWS Organizations organization with its organization ID.
+2. **On the sending bus**, a **rule** matches the events to forward and names the receiving bus's
+   ARN as its target, with an **IAM role** that allows `events:PutEvents` on that bus. Since
+   2023-03-02, every new cross-account bus target needs a role. A role also means SCPs apply to who
+   can send events out of the account.
+
+The receiving account then writes its own rules on its bus to deliver the events to its targets.
+
+<Figure
+  caption="A central operations bus collecting alarm events from workload accounts"
+  description="Two workload accounts each have a rule on their default bus that matches CloudWatch alarm state change events and forwards them to a central bus in the operations account. The central bus's resource policy allows PutEvents from the organization. In the operations account, a rule on the central bus sends the events to an SNS topic for the on-call team and to a Lambda function that opens tickets. A third hop, forwarding from the central bus to another account, isn't delivered."
+>
+  <Diagram width={640} height={260} label="Workload accounts forward alarm events to a central operations bus, which delivers to SNS and Lambda">
+    <ServiceNode x={8} y={24} width={150} height={56} label="Default bus" sublabel="Checkout account" tone="pink" />
+    <ServiceNode x={8} y={128} width={150} height={56} label="Default bus" sublabel="Fulfillment account" tone="pink" />
+    <Arrow from={[158, 52]} to={[240, 100]} />
+    <Arrow from={[158, 156]} to={[240, 116]} />
+    <ServiceNode x={240} y={80} width={150} height={56} label="ops-central" sublabel="Operations account" tone="pink" />
+    <Arrow from={[390, 100]} to={[462, 52]} />
+    <Arrow from={[390, 116]} to={[462, 156]} />
+    <ServiceNode x={462} y={24} width={170} height={56} label="SNS topic" sublabel="Page the on-call" tone="pink" />
+    <ServiceNode x={462} y={128} width={170} height={56} label="Lambda" sublabel="Open a ticket" tone="orange" />
+    <ServiceNode x={240} y={196} width={150} height={52} label="Third account" sublabel="Not delivered" tone="slate" />
+    <Arrow from={[315, 136]} to={[315, 196]} />
+  </Diagram>
+</Figure>
+
+Rules to remember for Classic forwarding:
+
+- **One hop only.** If a receiving account forwards events it received from another account on to a
+  third account, they aren't delivered. The same goes for a rule that forwards events that came from
+  one bus on to a third bus in the same account. Among the dead-letter error codes are
+  `THIRD_ACCOUNT_HOP_DETECTED` and `THIRD_REGION_HOP_DETECTED`. Design a hub with direct links from each source to it.
+- **The sender pays.** Events sent to another account are charged to the sending account as custom
+  events. The receiving account isn't charged.
+- **Pin rules to accounts.** If a bus accepts events from many accounts, every rule on it matches
+  their events too, unless the pattern names `account`. AWS strongly recommends adding `account` to
+  every rule on such a bus. Don't use `"*"` in `account`: it matches nothing. Leave the field out to
+  match every permitted account.
+- **Cross-Region works the same way.** A rule can target a bus in another Region, in the same or
+  another account, as long as the destination Region is supported.
+
+A Classic bus policy can also allow another account to call `PutRule` and `PutTargets`, so it can
+manage rules on your bus, and its conditions can limit which sources or rules are allowed.
+
+## Custom Event Bus: sharing with AWS RAM
+
+The Custom Event Bus turns the model around. The bus owner **shares the bus** with other accounts
+through **AWS Resource Access Manager (AWS RAM)**, choosing one of four managed permissions:
+
+| Managed permission | The consumer account can |
+|---|---|
+| `AWSRAMEventBridgeEventBusV2PublishOnly` | Publish to the bus |
+| `AWSRAMEventBridgeEventBusV2SubscribeOnly` | Create subscribers on the bus and update their filters |
+| `AWSRAMEventBridgeEventBusV2EventSourceAccess` | Attach event sources to the bus |
+| `AWSRAMEventBridgeEventBusV2FullAccess` | All three, and delete its own subscribers and event sources |
+
+Each permission also lets the consumer describe the bus. The consumer account then **creates and
+owns its own subscribers** on the shared bus. It sees only its own subscribers, and the owner sees
+all of them. The owner writes no routing for anyone, and can withdraw any consumer's subscriber with
+`RevokeResource`.
+
+Rules to remember for sharing:
+
+- **Same Region.** A consumer publishes and subscribes in the bus's Region.
+- **Targets stay in the subscriber's account.** EventBridge rejects a subscriber whose target is in
+  another account, even a bus shared with you. To deliver into another account, share the bus with
+  it, and let it create its own subscriber.
+- **Unsharing doesn't stop existing subscribers.** EventBridge authorizes a subscriber when it's
+  created. After you remove a share, the consumer can't publish or create new subscribers, but its
+  existing ones keep delivering until you revoke them.
+- **Within an organization** you can share without invitations once sharing with AWS Organizations
+  is turned on in AWS RAM. An account outside it must accept the invitation first.
+- **A resource policy is the alternative** when you need an explicit `Deny` or a condition key.
+  EventBridge rejects a policy that would make the bus public.
+
+**Across Regions**, a subscriber can target a bus in another Region in the same account, Custom or
+Classic. A Classic rule can target a Custom Event Bus only in its own Region. To reach a Custom Event
+Bus in another Region from a Classic rule, forward to a Classic bus in that Region first, and add a
+rule there that targets the Custom Event Bus.
+
+| | Custom Event Bus - Classic | Custom Event Bus |
+|---|---|---|
+| Who writes the routing | The owner of each bus, for its own targets | Each consumer, on the shared bus |
+| Cross-account mechanism | Bus policy plus a forwarding rule with a role | AWS RAM share, or a bus policy |
+| Cross-account targets | A bus in the other account | None: consumers subscribe instead |
+| Cross-Region | A rule targets a bus in another Region | A subscriber targets a bus in another Region, same account |
+| Limit to watch | One hop | Same Region for sharing |
+
+## Global endpoints: Regional failover for publishing
+
+A **global endpoint** makes event ingestion tolerate the loss of a Region. You pair a bus in a
+primary Region with a bus of the **same name, in the same account**, in a secondary Region, and give
+the endpoint a **Route 53 health check**, usually driven by a CloudWatch alarm. Producers publish to
+the endpoint instead of a bus. When the health check goes unhealthy, EventBridge routes new custom
+events to the secondary Region within minutes.
+
+- **RTO and RPO are 360 seconds, at most 420 seconds**, if you follow AWS's alarm guidance.
+- **Event replication** sends every custom event to both Regions. AWS recommends it, and it's
+  required for automatic recovery. Without it, you must reset the health check by hand before events
+  return to the primary Region. Replication is charged per event.
+- Global endpoints carry **custom events only**, not AWS service events.
+- They work only with Classic buses. `CreateEndpoint` rejects an `event-busv2` ARN.
+- The endpoint itself has no extra charge. Producers send `EndpointId` with `PutEvents`, and the SDK
+  signs the request with SigV4A.
+- AWS advises leaving subscriber metrics out of the health check, so one failing consumer doesn't
+  move every producer to the other Region.
+
+<Callout type="exam">
+For "collect events from every account in the organization in one place", the Classic answer is a
+**central bus whose policy allows the organization**, plus a **forwarding rule with an IAM role** in
+each account. An option that chains a second forward from the central bus to another account fails
+the one-hop rule. On the Custom Event Bus, "many teams consume one team's events without the owner
+writing routing" is an **AWS RAM share with the SubscribeOnly permission**. For "event ingestion must
+survive a Regional outage", the answer is a **global endpoint with replication**, not a second bus
+that producers switch to by hand.
+</Callout>
+
+## Practice scenarios
+
+<ScenarioDrill drill="eventbridge-cross-account" />
+
+## Key terms
+
+<KeyTerms>
+  <Term name="Bus resource policy">The resource-based policy on an event bus that allows other accounts or an organization to publish to it, or manage rules on it.</Term>
+  <Term name="Event forwarding">A rule whose target is an event bus in another account or Region.</Term>
+  <Term name="One-hop limit">Events forwarded from one account or bus aren't delivered on to a third account or bus.</Term>
+  <Term name="AWS RAM share">How a Custom Event Bus is shared with other accounts, with a managed permission that sets what they can do.</Term>
+  <Term name="Global endpoint">A publishing endpoint that fails custom events over from a bus in a primary Region to a same-named bus in a secondary Region.</Term>
+  <Term name="Event replication">On a global endpoint, sending every custom event to both Regions so the secondary is ready and recovery is automatic.</Term>
+</KeyTerms>

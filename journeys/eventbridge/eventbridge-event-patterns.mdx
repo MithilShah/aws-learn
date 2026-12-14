@@ -1,0 +1,184 @@
+---
+title: "EventBridge Event Patterns and Subscriber Filters"
+navTitle: "Event patterns"
+description: "Write EventBridge event patterns: AND and OR logic, prefix, numeric, anything-but and wildcard operators, subscriber filter scopes and input transformation."
+summary: "How a rule's pattern or a subscriber's filter picks events by content, the operators and limits, and how to reshape an event for its target."
+order: 2
+sources:
+  - title: "Amazon EventBridge event patterns"
+    url: https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-event-patterns.html
+  - title: "Comparison operators for use in event patterns in Amazon EventBridge"
+    url: https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-create-pattern-operators.html
+  - title: "Filtering events for a subscriber"
+    url: https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-custom-bus-filtering.html
+  - title: "Event sources for a Custom Event Bus"
+    url: https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-custom-bus-event-sources.html
+  - title: "Amazon EventBridge input transformation"
+    url: https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-transform-target-input.html
+  - title: "Subscribing to events on a Custom Event Bus"
+    url: https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-custom-bus-subscribers.html
+  - title: "Amazon EventBridge quotas"
+    url: https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-quota.html
+lastVerified: 2026-12-13
+---
+
+A bus delivers an event to a consumer only if the event matches what that consumer asked for. On a
+Classic bus, the request is a rule's **event pattern**. On a Custom Event Bus, it is a
+subscriber's **filter**, which uses the same pattern syntax. Either way, the pattern looks at the
+**content** of the event, including fields deep inside `detail`, so producers don't have to add
+routing attributes for each consumer.
+
+## How a pattern matches
+
+An event pattern has the same shape as the events it matches. Each field you name lists the values
+you accept. An event matches when **every** field in the pattern matches (AND), and a field matches
+when **any** of its listed values matches (OR). Fields that the pattern doesn't mention are
+ignored.
+
+```json
+{
+  "source": ["com.example.checkout"],
+  "detail-type": ["OrderPlaced"],
+  "detail": {
+    "category": ["physical", "gift-card"],
+    "total": [{ "numeric": [">=", 100] }]
+  }
+}
+```
+
+This pattern matches OrderPlaced events from checkout whose category is `physical` *or*
+`gift-card`, *and* whose total is at least 100. A pattern either matches an event or it doesn't.
+There is no partial match and no score.
+
+<Figure
+  caption="One OrderPlaced event evaluated against three patterns on the orders bus"
+  description="An OrderPlaced event with category physical and total 250 arrives on the orders bus. The fulfillment pattern requires category physical and matches. The fraud pattern requires a total over 1000 and doesn't match. The analytics pattern only requires source com.example.checkout and matches. Fulfillment and analytics each receive the event, and fraud receives nothing."
+>
+  <Stepper
+    label="One event evaluated against three patterns"
+    stages={[
+      { title: 'Checkout publishes an event.', text: 'OrderPlaced, with detail.category = physical and detail.total = 250.' },
+      { title: 'The bus evaluates every pattern.', text: 'Fulfillment wants category physical: match. Fraud wants total over 1000: no match. Analytics wants any event from checkout: match.' },
+      { title: 'Only matching consumers get the event.', text: 'Fulfillment and analytics each receive a copy. Fraud receives nothing, and nothing is logged as a failure.' },
+    ]}
+  >
+    <Diagram width={640} height={240} label="An event with category physical and total 250 goes to the orders bus; the fulfillment and analytics patterns match, fraud does not">
+      <ServiceNode x={8} y={84} width={148} height={72} label="OrderPlaced" sublabel="physical, total 250" tone="orange" stage="1" />
+      <Arrow from={[156, 120]} to={[192, 120]} stage="1" />
+      <ServiceNode x={192} y={92} width={120} height={56} label="orders" sublabel="Event bus" tone="pink" stage="1" />
+      <Arrow from={[312, 112]} to={[352, 44]} stage="2" />
+      <Arrow from={[312, 120]} to={[352, 120]} stage="2" />
+      <Arrow from={[312, 128]} to={[352, 196]} stage="2" />
+      <ServiceNode x={352} y={16} width={150} height={56} label="fulfillment" sublabel="category = physical" tone="indigo" stage="2" />
+      <ServiceNode x={352} y={92} width={150} height={56} label="fraud" sublabel="total > 1000" tone="indigo" stage="2" />
+      <ServiceNode x={352} y={168} width={150} height={56} label="analytics" sublabel="source = checkout" tone="indigo" stage="2" />
+      <ServiceNode x={518} y={16} width={114} height={56} label="Delivered" sublabel="Match" tone="teal" stage="3" />
+      <ServiceNode x={518} y={92} width={114} height={56} label="Skipped" sublabel="No match" tone="slate" stage="3" />
+      <ServiceNode x={518} y={168} width={114} height={56} label="Delivered" sublabel="Match" tone="teal" stage="3" />
+    </Diagram>
+  </Stepper>
+</Figure>
+
+## Operators
+
+Operators work on leaf values, apart from `$or` and `anything-but`. You can mix them in one
+field's list.
+
+| Operator | Example | Matches |
+|---|---|---|
+| Equals | `"state": ["running"]` | The exact string, case-sensitive |
+| `prefix`, `suffix` | `"key": [{ "suffix": ".png" }]` | Strings that start or end with the value. Both have an ignore-case form |
+| `equals-ignore-case` | `"name": [{ "equals-ignore-case": "alice" }]` | The string in any case |
+| `anything-but` | `"state": [{ "anything-but": ["stopped", "overloaded"] }]` | Every value except those listed. Combines with `prefix`, `suffix`, ignore-case and wildcard |
+| `numeric` | `"total": [{ "numeric": [">", 10, "<=", 20] }]` | Numbers in a range or equal to a value |
+| `cidr` | `"sourceIPAddress": [{ "cidr": "10.0.0.0/24" }]` | IPv4 or IPv6 addresses in a range |
+| `exists` | `"coupon": [{ "exists": false }]` | Whether the field is present. Leaf fields only |
+| `wildcard` | `"key": [{ "wildcard": "invoices/*.pdf" }]` | Strings matching `*`. **Classic rules only** |
+| `$or` | `"$or": [{ "a": ["x"] }, { "b": ["y"] }]` | Either condition, across different fields |
+| Null and empty | `"coupon": [null]`, `"note": [""]` | A null value or an empty string |
+
+Two traps:
+
+- **Repeating a key keeps only the last one.** If a pattern lists `location` twice, EventBridge
+  evaluates only the second condition. Put both conditions in one list instead.
+- **`*` isn't a wildcard in `account`.** To accept events from any permitted account, leave the
+  `account` field out. A pattern with `"account": ["*"]` matches nothing.
+
+## Pattern limits
+
+| Limit | Value |
+|---|---|
+| Event pattern size on a Classic rule | **2,048** characters (adjustable) |
+| Rules that use wildcards | **30** per bus (hard) |
+| `$or` combinations | **1,000**. Multiply the number of arguments in each `$or` array |
+| Wildcards in Pipes and subscriber filters | **Not supported** |
+
+## Subscriber filters on a Custom Event Bus
+
+A subscriber's `FilterConfiguration` holds up to three filters, one for each **scope**. An event
+must match every filter, and a subscriber with no filter receives every event on the bus.
+
+| Scope | Examines | Operators |
+|---|---|---|
+| `DATA` | The event data. For `PutEvents`, that's the envelope, with your fields under `detail` | All except wildcards |
+| `METADATA` | Key-value pairs the publisher set with `PutRawEvents` | Exact values only |
+| `SYSTEM_METADATA` | Fields EventBridge sets, such as `aws:Source`, `EventGroupId` and `aws:DeliveryType` | All except wildcards |
+
+All the filters on a subscriber share **4,096 bytes**, and you can change a subscriber's filters 24
+times in any rolling 24 hours. A rule's pattern moves to a subscriber unchanged as a `DATA` filter,
+as long as producers publish with `PutEvents`. The same pattern matches nothing on events published
+with `PutRawEvents`, because their fields aren't nested under `detail`.
+
+**Proving where an event came from.** Any publisher can write `"source": "aws.s3"` into its own
+payload. EventBridge writes the `aws:Source` system metadata field itself, and no publish call can
+set an `aws:Source` value that begins with `aws.`. So on a Custom Event Bus, match AWS service events with a
+`SYSTEM_METADATA` filter on `aws:Source`, not with a `DATA` filter on `source`.
+
+## Reshaping the event for its target
+
+A target often wants a different shape from the event: an API expects certain fields, or a queue
+consumer wants only the order ID.
+
+- **Classic: the input transformer.** An *input path* defines up to **100** variables from JSON
+  paths in the event, and an *input template* builds the target's input from them. Predefined
+  variables include the rule ARN and the ingestion time. You can also send a constant, or only part
+  of the event.
+- **Custom Event Bus: the subscriber's `Transformer`.** `RAW`, the default, sends the payload.
+  `WITH_METADATA` sends data, metadata and system metadata. `JSONATA` sends the result of a
+  JSONata expression. An expression that fails, or returns nothing, fails that event's delivery.
+
+<Callout type="misconception">
+An event that matches no pattern isn't an error. EventBridge does nothing with it and reports no
+failure. A pattern with a typo in a field name, a wrong case in a value, or the wrong shape for the
+publish API looks exactly like a rule that has no traffic. Test patterns against real events, for
+example in the EventBridge Sandbox, before you rely on them.
+</Callout>
+
+<Callout type="note">
+A rule can start an infinite loop. AWS's example is a rule that reacts to an S3 bucket's ACL
+changing by setting the ACL back, which changes the ACL again and fires the rule again. Write
+patterns that exclude the changes your own target makes. A Custom Event Bus detects loops through
+the same bus on a best-effort basis, but AWS says not to rely on it.
+</Callout>
+
+<Callout type="exam">
+When consumers need different subsets of events by their content, the answer is **one bus with a
+pattern per rule or subscriber**, not one bus per event type and not filtering inside each
+consumer. Look for "only events where…" with a field in the body: that's a pattern on `detail`.
+If an option sends AWS service events to a custom bus "directly" with no rule or event source, it's
+wrong: they arrive on the default bus.
+</Callout>
+
+## Practice scenarios
+
+<ScenarioDrill drill="eventbridge-patterns" />
+
+## Key terms
+
+<KeyTerms>
+  <Term name="Event pattern">A JSON document with the shape of the events it matches. Fields combine with AND, and the values for one field combine with OR.</Term>
+  <Term name="Filter scope">On a Custom Event Bus subscriber, the part of the event a filter examines: DATA, METADATA or SYSTEM_METADATA.</Term>
+  <Term name="aws:Source">A system metadata field EventBridge writes. It proves an event came from an AWS service or partner.</Term>
+  <Term name="Input transformer">On a Classic rule target, variables taken from the event and a template that builds the target's input.</Term>
+  <Term name="JSONata transformer">On a subscriber, an expression that builds the target's input from the event.</Term>
+</KeyTerms>

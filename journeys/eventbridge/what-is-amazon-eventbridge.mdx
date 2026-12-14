@@ -1,0 +1,187 @@
+---
+title: "What Is Amazon EventBridge? Event Buses Explained"
+navTitle: "What is EventBridge?"
+description: "Amazon EventBridge routes events from AWS services, SaaS and apps to targets. Learn the event envelope, Classic and new buses, rules, subscribers and limits."
+summary: "What an event is, how a bus routes it, the two kinds of custom bus, and the quotas every design starts from."
+order: 1
+sources:
+  - title: "What Is Amazon EventBridge?"
+    url: https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-what-is.html
+  - title: "Amazon EventBridge event bus (default and Classic)"
+    url: https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-event-bus.html
+  - title: "What is the EventBridge Custom Event Bus?"
+    url: https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-custom-bus-what-is.html
+  - title: "Event sources for a Custom Event Bus"
+    url: https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-custom-bus-event-sources.html
+  - title: "Amazon EventBridge quotas"
+    url: https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-quota.html
+  - title: "PutEvents"
+    url: https://docs.aws.amazon.com/eventbridge/latest/APIReference/API_PutEvents.html
+  - title: "Event structure"
+    url: https://docs.aws.amazon.com/eventbridge/latest/ref/overiew-event-structure.html
+  - title: "Amazon EventBridge FAQs"
+    url: https://aws.amazon.com/eventbridge/faqs/
+lastVerified: 2026-12-13
+---
+
+**Amazon EventBridge** is a serverless service that connects application components with
+**events**. A producer emits an event to say that something happened, such as "order placed" or
+"instance stopped", and EventBridge delivers it to every consumer that asked for events like it.
+The producer doesn't know who the consumers are.
+
+SNS also delivers one message to many consumers, so the question is what EventBridge adds. It
+receives events from **AWS services** without any setup, routes on the **content** of each event
+rather than on attributes the publisher set, and sends to more than 20 kinds of AWS target. This
+step covers what an event looks like, how a bus routes it, and the two kinds of bus EventBridge now
+offers.
+
+The running example is the online store again. When a customer places an order, checkout emits one
+**OrderPlaced** event. Fulfillment, billing and analytics each want it, and each runs in its own
+AWS account.
+
+## What an event looks like
+
+Every event is a JSON object with the same top-level fields. AWS calls this the **envelope**:
+
+```json
+{
+  "version": "0",
+  "id": "6a7e8feb-b491-4cf7-a9f1-bf3703467718",
+  "detail-type": "OrderPlaced",
+  "source": "com.example.checkout",
+  "account": "111122223333",
+  "time": "2026-12-13T09:15:00Z",
+  "region": "us-east-1",
+  "resources": [],
+  "detail": { "orderId": "1001", "category": "physical", "total": 250 }
+}
+```
+
+`source` and `detail-type` together say who produced the event and what kind it is. `detail` is
+the body, and its shape is up to the producer. AWS service events use the same envelope, with a
+`source` such as `aws.ec2` or `aws.cloudwatch`. Your application sends events with `PutEvents`, up
+to 100 entries per request and **less than 1 MB** in total. Older material says 256 KB. The API
+Reference now says 1 MB.
+
+## Where events come from
+
+- **AWS services.** AWS services send events to the **default event bus** in your account in each
+  Region, with nothing to set up. An EC2 instance changing state, a CloudWatch alarm
+  firing and an AWS Health notice are all events.
+- **Your applications**, with `PutEvents`, usually to a **custom bus** you create.
+- **SaaS partners**, through a **partner event source** in your account. EventBridge is the only
+  AWS event service that integrates directly with SaaS partners.
+
+## Two kinds of custom bus
+
+EventBridge now has two event bus products, and the User Guide tells you to start new
+applications on the newer one. You'll meet both, because the default bus, most existing designs and
+most exam material use the older one.
+
+<Figure
+  caption="The same OrderPlaced event routed by a Classic bus and by the new Custom Event Bus"
+  description="Two rows. In the top row, checkout publishes to a Classic bus. The bus owner writes rules, and each rule sends matching events to up to five targets, here an SQS queue and a Lambda function. In the bottom row, checkout publishes to a Custom Event Bus that retains events. Each consumer team creates its own subscriber, and each subscriber filters events and delivers to exactly one target."
+>
+  <Diagram width={640} height={300} label="Classic bus with a rule and two targets, and Custom Event Bus with two subscribers each delivering to one target">
+    <ServiceNode x={8} y={44} width={112} height={56} label="Checkout" sublabel="PutEvents" tone="orange" />
+    <Arrow from={[120, 72]} to={[156, 72]} />
+    <ServiceNode x={156} y={44} width={140} height={56} label="orders" sublabel="Classic bus" tone="pink" />
+    <Arrow from={[296, 72]} to={[332, 72]} />
+    <ServiceNode x={332} y={44} width={120} height={56} label="Rule" sublabel="Pattern" tone="indigo" />
+    <Arrow from={[452, 64]} to={[488, 34]} />
+    <Arrow from={[452, 80]} to={[488, 110]} />
+    <ServiceNode x={488} y={8} width={144} height={50} label="SQS queue" sublabel="Target 1 of up to 5" tone="violet" />
+    <ServiceNode x={488} y={86} width={144} height={50} label="Lambda" sublabel="Target 2 of up to 5" tone="orange" />
+    <ServiceNode x={8} y={200} width={112} height={56} label="Checkout" sublabel="PutEvents" tone="orange" />
+    <Arrow from={[120, 228]} to={[156, 228]} />
+    <ServiceNode x={156} y={200} width={140} height={56} label="orders" sublabel="Custom Event Bus" tone="pink" />
+    <Arrow from={[296, 220]} to={[332, 190]} />
+    <Arrow from={[296, 236]} to={[332, 266]} />
+    <ServiceNode x={332} y={164} width={120} height={50} label="Subscriber" sublabel="Fulfillment" tone="indigo" />
+    <ServiceNode x={332} y={242} width={120} height={50} label="Subscriber" sublabel="Billing" tone="indigo" />
+    <Arrow from={[452, 189]} to={[488, 189]} />
+    <Arrow from={[452, 267]} to={[488, 267]} />
+    <ServiceNode x={488} y={164} width={144} height={50} label="SQS queue" sublabel="One target" tone="violet" />
+    <ServiceNode x={488} y={242} width={144} height={50} label="Lambda" sublabel="One target" tone="orange" />
+  </Diagram>
+</Figure>
+
+**Custom Event Bus - Classic** (and the default bus) routes with **rules**. A rule belongs to one
+bus, holds an **event pattern**, and sends each matching event to up to **five targets**. The bus
+owner writes the rules. An event can match many rules, or none, in which case nothing happens. The
+bus doesn't keep events. To keep them, you add an **archive**.
+
+The **Custom Event Bus** (its ARN contains `event-busv2`, and the CLI is `aws eventsv2`) routes
+with **subscribers**. A consumer creates a subscriber on the bus with a filter and **one target**.
+The bus **retains every event** for 1 to 365 days, so a subscriber can start from a point in the
+past, pause and resume without losing events, and deliver in order.
+
+| | Custom Event Bus - Classic | Custom Event Bus |
+|---|---|---|
+| Routing resource | Rule, written by the bus owner | Subscriber, created by each consumer |
+| Targets | Up to **5** per rule | **1** per subscriber |
+| Retention | None. Add an archive | **1 to 365 days** on the bus, default 1 |
+| Replay | From an archive | A subscriber's starting position |
+| Ordering | Not available | **FIFO** within an event group, per subscriber |
+| Deduplication | Not available | At publish time, within **5 minutes** |
+| Cross-account | Bus resource policy, or forward to a bus in the other account | Share the bus with **AWS RAM**. Consumers own their subscribers |
+| Publish APIs | `PutEvents` (JSON) | `PutEvents`, plus `PutRawEvents` for Avro, Protobuf and raw bytes |
+
+The two share the `events:` IAM namespace and the `events.amazonaws.com` service principal, and
+they work together. A Classic rule can target a Custom Event Bus in the same Region, and a
+subscriber can target a Classic bus. AWS service events reach a Custom Event Bus through an **event
+source** that you create, which works by adding a managed rule on your Classic bus. The next steps
+say which bus each feature belongs to.
+
+## Pipes and Scheduler
+
+Two more parts of EventBridge come up in this journey:
+
+- **EventBridge Pipes** connects **one source** (an SQS queue, a Kinesis or DynamoDB stream, Amazon
+  MQ, Amazon MSK or Kafka) to **one target**, with optional filtering and enrichment. Buses are for
+  many-to-many routing. Pipes are point to point.
+- **EventBridge Scheduler** invokes a target on a cron or rate expression, or once at a set time,
+  with time zones and retries. It holds up to 10,000,000 schedules per Region by default.
+
+Step 6 compares them with buses.
+
+## Limits every design starts from
+
+| Limit | Custom Event Bus - Classic | Custom Event Bus |
+|---|---|---|
+| Buses per account per Region | **100** (adjustable) | **5** (adjustable) |
+| Routing resources | **300** rules per bus in most Regions (adjustable) | **10,000** subscribers per bus (adjustable) |
+| Targets | **5** per rule (hard) | **1** per subscriber |
+| Publish throughput | `PutEvents` requests per second: **10,000** in us-east-1, us-west-2 and eu-west-1, down to **400** in smaller Regions (adjustable) | **500,000** events per second per bus (hard) |
+| Delivery throughput | Target invocations: **18,750** per second in those three Regions, at least 750 elsewhere (adjustable) | Per event group: **1,500** per second, counting events plus KB (hard) |
+| Event pattern size | **2,048** characters (adjustable) | Filters: **4,096** bytes in total |
+
+When a Classic bus reaches its invocation limit, EventBridge **delays** deliveries rather than
+dropping them. Throttled `PutEvents` entries fail individually, and the rest of the request
+succeeds. Check each entry's result, not only the HTTP status, and retry the throttled entries
+with backoff.
+
+<Callout type="note">
+The Custom Event Bus appears in the current User Guide alongside Custom Event Bus - Classic, which
+remains available. Practice questions written before it existed assume rules and targets. When a
+scenario mentions rules, targets, archives or the default bus, it is about the Classic model.
+</Callout>
+
+<Callout type="exam">
+Choose EventBridge when the events come from **AWS services or SaaS partners**, or when consumers
+select events by their **content**. Look for phrases such as "when an EC2 instance stops", "when a
+CloudWatch alarm changes state" or "route Zendesk events". Choose SNS when the requirement is very
+high fan-out, or delivery to email, SMS or mobile push.
+</Callout>
+
+## Key terms
+
+<KeyTerms>
+  <Term name="Event">A JSON record that something happened, with the envelope fields source, detail-type, account, time, region, resources and detail.</Term>
+  <Term name="Event bus">A router that receives events and delivers them to the consumers that asked for them.</Term>
+  <Term name="Default event bus">The Classic bus in every account and Region that receives AWS service events automatically.</Term>
+  <Term name="Rule">On a Classic bus, an event pattern plus up to five targets. The bus owner writes it.</Term>
+  <Term name="Subscriber">On a Custom Event Bus, a filter plus one target. The consumer creates it.</Term>
+  <Term name="Retention">How long a Custom Event Bus keeps every event, from 1 to 365 days.</Term>
+  <Term name="EventBridge Pipes">A point-to-point integration from one source to one target, with filtering and enrichment.</Term>
+</KeyTerms>

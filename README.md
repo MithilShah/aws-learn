@@ -14,10 +14,12 @@ The site is a static [Astro](https://astro.build) build served from a real
 | Journey | Exam guide skills | Status |
 |---|---|---|
 | Amazon SQS (`sqs`) | 1.1.1 event-driven messaging; also 1.1.9, 1.1.13 | Live |
+| Amazon SNS (`sns`) | 1.1.1 event-driven messaging; also 5.3.4 | Live |
+| Amazon EventBridge (`eventbridge`) | 1.1.1 event-driven messaging, 1.1.5 cross-account and cross-Region routing; also 5.4.1 | Live |
 
 The full plan, 59 journeys in build order with every exam skill mapped to one,
-is in [`docs/sap-c03-roadmap.md`](docs/sap-c03-roadmap.md). Next up are Amazon SNS
-and Amazon EventBridge.
+is in [`docs/sap-c03-roadmap.md`](docs/sap-c03-roadmap.md). Next up are Amazon
+Kinesis and AWS Lambda.
 
 The first-generation beginner journeys (Config, S3, Athena, Kinesis, Transit
 Gateway, PrivateLink, VPC) were retired for the rebuild. Their old `/aws-learn/`

@@ -1,0 +1,144 @@
+---
+title: "EventBridge FIFO Ordering and Deduplication"
+navTitle: "Ordering and deduplication"
+description: "Order events within an event group with a FIFO subscriber, drop duplicate publishes within 5 minutes, and see what a Classic bus can't guarantee about order."
+summary: "Event groups, FIFO subscribers, publish-time deduplication and exactly-once ingestion on the Custom Event Bus, and the ordering options with a Classic bus."
+order: 4
+sources:
+  - title: "Ordering and deduplicating events on a Custom Event Bus"
+    url: https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-custom-bus-ordering.html
+  - title: "Retry policies and dead-letter queues"
+    url: https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-custom-bus-retry.html
+  - title: "Publishing events to a Custom Event Bus"
+    url: https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-custom-bus-publish.html
+  - title: "Subscribing to events on a Custom Event Bus"
+    url: https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-custom-bus-subscribers.html
+  - title: "What is the EventBridge Custom Event Bus?"
+    url: https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-custom-bus-what-is.html
+  - title: "SqsParameters"
+    url: https://docs.aws.amazon.com/eventbridge/latest/APIReference/API_SqsParameters.html
+  - title: "Amazon EventBridge quotas"
+    url: https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-quota.html
+lastVerified: 2026-12-13
+---
+
+Skill 1.1.1 of the exam guide names three properties of a messaging design: idempotency, ordering
+and delivery guarantees. Step 3 covered delivery and idempotent consumers. This step covers order,
+and how to stop the same event from entering the bus twice.
+
+The example: each order goes through **OrderPlaced**, **PaymentCaptured** and **OrderShipped**.
+Billing must apply them in that order for each order, or it might try to ship an unpaid order.
+
+## A Classic bus doesn't order events
+
+Custom Event Bus - Classic has no ordering and no deduplication. Each rule delivers matching events
+as they're processed, and retries make a late delivery more likely. A rule can target an SQS FIFO
+queue, but the target's `MessageGroupId` is one fixed value set on the target, and the queue keeps
+the order in which messages *arrive*, which the bus doesn't promise to match the publish order.
+
+If order matters and you're on the Classic model, the usual designs are:
+
+- **Send ordered work through a service that orders it**: an SQS FIFO queue with a message group per
+  order, or a Kinesis data stream with the order ID as the partition key. Use the bus for the
+  notifications that don't depend on order.
+- **Make the consumer tolerate disorder**: carry a version or sequence number in `detail`, and have
+  the consumer ignore anything older than what it has already applied.
+
+## FIFO subscribers on the Custom Event Bus
+
+On a Custom Event Bus, ordering is a property of the **subscriber**. Its `Type` is `UNORDERED`,
+which delivers in parallel for the most throughput, or `FIFO`, which delivers in publish order
+within an **event group**. The publisher sets the group on each entry with
+`SystemMetadata.EventGroupId`.
+
+<Figure
+  caption="Two event groups published together and delivered in order within each group"
+  description="Checkout publishes events for two orders, interleaved: order 1001 placed, order 1002 placed, order 1001 paid, order 1002 paid. Each event carries its order ID as the EventGroupId. A FIFO subscriber delivers them to an SQS FIFO queue. Within group 1001 the order is placed then paid, and within group 1002 the order is placed then paid. The two groups have no order relative to each other."
+>
+  <Diagram width={640} height={240} label="Events for orders 1001 and 1002 published to a Custom Event Bus and delivered in order within each group by a FIFO subscriber">
+    <ServiceNode x={8} y={20} width={150} height={44} label="1001 placed" sublabel="Group 1001" tone="orange" />
+    <ServiceNode x={8} y={72} width={150} height={44} label="1002 placed" sublabel="Group 1002" tone="amber" />
+    <ServiceNode x={8} y={124} width={150} height={44} label="1001 paid" sublabel="Group 1001" tone="orange" />
+    <ServiceNode x={8} y={176} width={150} height={44} label="1002 paid" sublabel="Group 1002" tone="amber" />
+    <Arrow from={[158, 42]} to={[196, 110]} />
+    <Arrow from={[158, 94]} to={[196, 116]} />
+    <Arrow from={[158, 146]} to={[196, 124]} />
+    <Arrow from={[158, 198]} to={[196, 130]} />
+    <ServiceNode x={196} y={92} width={128} height={56} label="orders" sublabel="Custom Event Bus" tone="pink" />
+    <Arrow from={[324, 120]} to={[356, 120]} />
+    <ServiceNode x={356} y={92} width={112} height={56} label="Subscriber" sublabel="Type FIFO" tone="indigo" />
+    <Arrow from={[468, 112]} to={[500, 66]} />
+    <Arrow from={[468, 128]} to={[500, 174]} />
+    <ServiceNode x={500} y={38} width={132} height={56} label="Order 1001" sublabel="Placed, then paid" tone="teal" />
+    <ServiceNode x={500} y={146} width={132} height={56} label="Order 1002" sublabel="Placed, then paid" tone="teal" />
+  </Diagram>
+</Figure>
+
+What to know about FIFO subscribers:
+
+- **Order holds within a group, not across groups.** Use a bounded identifier such as the order ID
+  or customer ID. An event group belongs to the publishing account, so two accounts that use the
+  same `EventGroupId` on a shared bus get two separate groups.
+- **Each group has a throughput limit.** It's **1,500** per second, counting the number of events
+  plus their total size in KB, and you can't raise it. One busy group can't take the whole bus,
+  and spreading load across more groups is how a FIFO design scales.
+- **A failed delivery holds up the whole subscriber.** One target call can carry events from
+  several groups. While EventBridge retries that call, the subscriber reads no further events,
+  so later events of *every* group wait until the call succeeds, goes to the dead-letter queue, or is
+  dropped. A long retry policy keeps order at the cost of delay for everyone.
+- **Lambda needs a synchronous invocation.** With `InvocationType` `EVENT`, order holds only up to
+  Lambda's asynchronous queue. Use `REQUEST_RESPONSE` for ordered processing.
+- **A FIFO target needs its own deduplication ID.** For an SQS FIFO queue, set
+  `SqsParameters.MessageDeduplicationId` to a per-event value with a JSONata expression. A constant
+  makes the queue discard every message after the first.
+- **Use a FIFO dead-letter queue.** EventBridge sets each record's `MessageGroupId` from the events'
+  group, so failure records for one group stay in order.
+
+## Deduplication when you publish
+
+A producer that times out and retries `PutEvents` can publish the same event twice. The Custom Event
+Bus can drop the second copy at the door. You choose one of two methods:
+
+| Method | How | Treats as duplicates |
+|---|---|---|
+| Content-based | `DeduplicationType=CONTENT_BASED` on the request | Entries whose `Data` **and** `Metadata` are both identical |
+| Deduplication ID | `SystemMetadata.DeduplicationId` on each entry | Entries with the same ID, such as an idempotency key you already have |
+
+The window is **5 minutes** (300 seconds), and you can't change it. The check is scoped to your
+account, and to the event group when the entry has one. A suppressed duplicate returns
+`SuccessCode: DEDUPLICATED`, which is a success and should be treated as one. Content-based
+deduplication is billed as a separate operation, so prefer a deduplication ID when the producer
+already has a key.
+
+<Callout type="misconception">
+Content-based deduplication compares the metadata as well as the payload. If each entry carries a
+different metadata value, such as a timestamp or an offset, no two entries are ever identical and
+nothing is suppressed. Put only stable values in metadata, or use a deduplication ID.
+</Callout>
+
+**Together, these give exactly-once ingestion.** Deduplication stops a repeated publish within the
+window, and a FIFO subscriber hands each accepted event to its target once, in order within its
+group. That doesn't remove the need for idempotent consumers. A replay delivers events again, by
+design, and the target or the consumer can still repeat work after a failure.
+
+<Callout type="exam">
+"Process each customer's events in order" with an event bus points to a **FIFO subscriber with the
+customer ID as the event group**, or, on the Classic model, to putting an **SQS FIFO queue or a
+Kinesis stream** in the path. An option that relies on a Classic rule to preserve order is wrong.
+"Duplicate publishes must not create duplicate orders" points to **publish-time deduplication with a
+deduplication ID**, plus idempotent consumers.
+</Callout>
+
+## Practice scenarios
+
+<ScenarioDrill drill="eventbridge-ordering" />
+
+## Key terms
+
+<KeyTerms>
+  <Term name="Event group">The ordering key the publisher sets with EventGroupId. A FIFO subscriber delivers in publish order within each group.</Term>
+  <Term name="FIFO subscriber">A Custom Event Bus subscriber of type FIFO, which delivers events in order within each event group.</Term>
+  <Term name="Head-of-line blocking">A failed delivery holding up later events. On a FIFO subscriber it holds up every group, not just the failed one.</Term>
+  <Term name="Publish-time deduplication">Suppressing an entry that repeats one accepted within the last 5 minutes, by content or by deduplication ID.</Term>
+  <Term name="Exactly-once ingestion">Deduplication at publish plus FIFO delivery, so each accepted event reaches the target once and in order.</Term>
+</KeyTerms>

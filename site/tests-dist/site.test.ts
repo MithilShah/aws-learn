@@ -96,6 +96,13 @@ describe('the build', () => {
         '/aws-sa-pro/sns/sns-fifo-topics/',
         '/aws-sa-pro/sns/sns-delivery-retries-and-dlq/',
         '/aws-sa-pro/sns/sns-design-patterns/',
+        '/aws-sa-pro/eventbridge/',
+        '/aws-sa-pro/eventbridge/what-is-amazon-eventbridge/',
+        '/aws-sa-pro/eventbridge/eventbridge-event-patterns/',
+        '/aws-sa-pro/eventbridge/eventbridge-retries-dlq-and-replay/',
+        '/aws-sa-pro/eventbridge/eventbridge-ordering-and-deduplication/',
+        '/aws-sa-pro/eventbridge/eventbridge-cross-account-and-cross-region/',
+        '/aws-sa-pro/eventbridge/eventbridge-design-patterns/',
       ].sort(),
     );
   });
@@ -261,9 +268,9 @@ describe('search index', () => {
       (sum, lang) => sum + lang.page_count,
       0,
     );
-    // One journey (SQS): an overview plus six steps.
+    // Three journeys (SQS, SNS, EventBridge): an overview plus six steps each.
     const withBody = pages.filter((p) => p.root.querySelector('[data-pagefind-body]')).length;
-    expect(withBody).toBe(14);
+    expect(withBody).toBe(21);
     expect(indexed).toBe(withBody);
   });
 });

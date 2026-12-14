@@ -1,0 +1,191 @@
+---
+title: "EventBridge Design Patterns: Operations and Choosing"
+navTitle: "Design patterns"
+description: "EventBridge patterns for Solutions Architects: automated responses to alarms and AWS Health events, buses vs Pipes vs Scheduler, API destinations, SNS and SQS."
+summary: "Automated operational responses, AWS Health events across Regions and accounts, when to use a bus, a pipe or a schedule, and where EventBridge fits next to SNS, SQS and Kinesis."
+order: 6
+sources:
+  - title: "Alarm events and EventBridge"
+    url: https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/cloudwatch-and-eventbridge.html
+  - title: "Monitoring events in AWS Health with Amazon EventBridge"
+    url: https://docs.aws.amazon.com/health/latest/ug/cloudwatch-events-health.html
+  - title: "Creating EventBridge rules for AWS Region coverage"
+    url: https://docs.aws.amazon.com/health/latest/ug/choosing-a-region.html
+  - title: "Aggregating AWS Health events using organizational view and delegated administrator access"
+    url: https://docs.aws.amazon.com/health/latest/ug/aggregating-health-events.html
+  - title: "Service Quotas and Amazon CloudWatch alarms"
+    url: https://docs.aws.amazon.com/servicequotas/latest/userguide/configure-cloudwatch.html
+  - title: "Migrating from Custom Event Bus - Classic to the Custom Event Bus"
+    url: https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-custom-bus-migrate.html
+  - title: "Amazon EventBridge Pipes"
+    url: https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-pipes.html
+  - title: "Event enrichment in Amazon EventBridge Pipes"
+    url: https://docs.aws.amazon.com/eventbridge/latest/userguide/pipes-enrichment.html
+  - title: "What is Amazon EventBridge Scheduler?"
+    url: https://docs.aws.amazon.com/scheduler/latest/UserGuide/what-is-scheduler.html
+  - title: "Quotas for Amazon EventBridge Scheduler"
+    url: https://docs.aws.amazon.com/scheduler/latest/UserGuide/scheduler-quotas.html
+  - title: "API destinations as targets in Amazon EventBridge"
+    url: https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-api-destinations.html
+  - title: "Connections for API targets in Amazon EventBridge"
+    url: https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-target-connection.html
+  - title: "Amazon EventBridge FAQs"
+    url: https://aws.amazon.com/eventbridge/faqs/
+lastVerified: 2026-12-13
+---
+
+The first five steps covered how EventBridge routes and delivers events. This step is about using
+it: reacting to operational signals automatically, which skill 5.4.1 of the exam guide asks about,
+choosing between a bus, a pipe and a schedule, and telling EventBridge apart from SNS, SQS and
+Kinesis.
+
+## Pattern: automated operational response
+
+Skill 5.4.1 covers health monitoring, capacity planning and operational responses, and names
+CloudWatch alarms, EventBridge, Systems Manager and Service Quotas. EventBridge is what joins them.
+CloudWatch sends an event to the default bus whenever an alarm is created, updated, deleted or
+**changes state**, and it guarantees delivery of those state change events. A rule can match them
+and start a response.
+
+```json
+{
+  "source": ["aws.cloudwatch"],
+  "detail-type": ["CloudWatch Alarm State Change"],
+  "detail": {
+    "alarmName": [{ "prefix": "orders-" }],
+    "state": { "value": ["ALARM"] }
+  }
+}
+```
+
+<Figure
+  caption="An alarm state change starting a runbook, a ticket and a page"
+  description="A CloudWatch alarm on the orders service goes into the ALARM state. CloudWatch sends an Alarm State Change event to the default event bus. A rule matching alarms whose names start with orders- and whose state is ALARM has three targets: a Systems Manager Automation runbook that restarts the service, a Lambda function that opens a ticket, and an SNS topic that pages the on-call engineer."
+>
+  <Diagram width={640} height={220} label="CloudWatch alarm state change event on the default bus, matched by a rule with targets Systems Manager Automation, Lambda and SNS">
+    <ServiceNode x={8} y={82} width={130} height={56} label="Alarm" sublabel="CloudWatch, ALARM" tone="slate" />
+    <Arrow from={[138, 110]} to={[170, 110]} />
+    <ServiceNode x={170} y={82} width={130} height={56} label="Default bus" sublabel="Alarm event" tone="pink" />
+    <Arrow from={[300, 110]} to={[332, 110]} />
+    <ServiceNode x={332} y={82} width={110} height={56} label="Rule" sublabel="orders-*, ALARM" tone="indigo" />
+    <Arrow from={[442, 100]} to={[474, 36]} />
+    <Arrow from={[442, 110]} to={[474, 110]} />
+    <Arrow from={[442, 120]} to={[474, 184]} />
+    <ServiceNode x={474} y={8} width={158} height={56} label="SSM Automation" sublabel="Run a runbook" tone="teal" />
+    <ServiceNode x={474} y={82} width={158} height={56} label="Lambda" sublabel="Open a ticket" tone="orange" />
+    <ServiceNode x={474} y={156} width={158} height={56} label="SNS topic" sublabel="Page the on-call" tone="pink" />
+  </Diagram>
+</Figure>
+
+Design points:
+
+- **Targets for remediation.** A Classic rule can start a **Systems Manager Automation** runbook or a
+  **Run Command**, invoke Lambda, start a Step Functions workflow, or stop, reboot or terminate an EC2
+  instance. On a Custom Event Bus, the same actions are **universal targets**, such as
+  `arn:aws:events:::aws-sdk:ssm:startAutomationExecution`.
+- **Remediate carefully.** An automated fix can trigger the event that started it. Step 2's
+  infinite-loop warning applies, and skill 5.4.2 adds safety limits such as rate limits and backoff.
+- **Centralize across accounts.** Forward alarm events from every account to an operations bus
+  (step 5), and put the runbook and paging rules there.
+- **Capacity planning.** Service Quotas can create a CloudWatch alarm when usage nears a quota, so you
+  can request an increase in time. Its state change is an event like any other.
+
+## Pattern: AWS Health events
+
+AWS Health sends events about your resources (scheduled maintenance, service issues and required
+actions) to EventBridge in each Region, with at-least-once delivery. Exam scenarios test where to
+put the rules:
+
+- **One rule per Region** you want to cover. AWS Health also sends each event to a **backup Region**:
+  US West (Oregon) for every other Region, and US East (N. Virginia) for Oregon. For high
+  availability, put rules in both and deduplicate on `detail.communicationId`.
+- **One rule for everything.** A single rule in **US West (Oregon)** receives account-specific events
+  from all Regions in the standard partition. It doesn't receive public events, and it gives up high
+  availability.
+- **Global events**, such as those for IAM, arrive only in **US East (N. Virginia)**.
+- **Organization-wide.** With **organizational view** turned on in AWS Health, the management account
+  or a **delegated administrator** account receives one feed of Health events for every account in
+  the organization.
+
+## Bus, pipe or schedule
+
+| | Event bus | EventBridge Pipes | EventBridge Scheduler |
+|---|---|---|---|
+| Shape | Many sources to many targets | **One source to one target** | A time, to one target |
+| Sources | AWS services, SaaS partners, `PutEvents` | SQS, Kinesis, DynamoDB streams, Amazon MQ, Amazon MSK, Kafka | A cron or rate expression, or one time |
+| Selection | Patterns or filters | A filter. You pay only for events that pass it | None |
+| Extra step | Transformation | **Enrichment** with Lambda, an Express Step Functions workflow, API Gateway or an API destination | Flexible time window, time zones |
+| Ordering | FIFO subscribers on the Custom Event Bus | Keeps the source's order | Not applicable |
+
+Notes on each:
+
+- **Pipes** replace glue code such as a Lambda function that only reads a queue or stream and calls
+  another service. Enrichment runs synchronously, which is why only Express workflows are allowed,
+  and its response can be up to 6 MB. A common pattern pipes a DynamoDB stream into an event bus, so
+  table changes fan out by rules.
+- **Scheduler** builds on scheduled rules, which still exist, and adds time zones, much greater
+  scale (10,000,000 schedules per Region by default), one-time schedules and a target payload per
+  schedule. It delivers at least once, with retries of 0 to 185 attempts over 60 to 86,400 seconds
+  and a standard SQS dead-letter queue. A **flexible time window** spreads invocations across a
+  window when the exact minute doesn't matter.
+
+## API destinations
+
+An **API destination** makes any HTTPS endpoint a target: a SaaS API, a partner system or your own
+service. A **connection** holds the authorization (basic, API key or OAuth), which EventBridge stores
+as a secret in AWS Secrets Manager. A connection can also reach a **private** API in a VPC or on
+premises, through a resource configuration in Amazon VPC Lattice. You can set an invocation rate per
+destination, **300** per second by default. Know the delivery behavior:
+
+- The endpoint must respond within **5 seconds**, or the request times out and is retried.
+- EventBridge retries `401`, `407`, `409`, `429` and `5xx` responses, and honors a `Retry-After`
+  header. Other `4xx` responses aren't retried.
+- If the rate limit is far below the event rate, a backlog builds up and can outlast the 24-hour
+  retry window. Give the target a dead-letter queue.
+
+## EventBridge, SNS, SQS and Kinesis
+
+| | Amazon EventBridge | Amazon SNS | Amazon SQS | Amazon Kinesis Data Streams |
+|---|---|---|---|---|
+| Model | Bus that routes events by content | Topic that pushes to subscribers | Queue that consumers pull from | Ordered stream that consumers read |
+| Sources | AWS services, SaaS partners and apps | Apps and AWS services that publish to topics | Apps | Apps and agents |
+| Selection | Patterns on the whole event | Filter policies on attributes or body | None | None. Each consumer reads everything |
+| Fan-out | Up to 5 targets per rule, many rules; 10,000 subscribers per Custom Event Bus | **12,500,000** subscriptions per standard topic | One consumer per message | Several consumer applications |
+| Ordering | FIFO subscribers on the Custom Event Bus | FIFO topics | FIFO queues | Per shard, by partition key |
+| Replay | Archive, or retention up to 365 days | FIFO topic archive | None | Retention period |
+
+The AWS FAQ sums up the choice: EventBridge when you react to events from your applications, SaaS
+and AWS services; SNS for very high fan-out to thousands or millions of endpoints. They combine: a
+rule with an SNS topic as its target filters the events, and the topic fans them out.
+
+<Callout type="exam">
+Map the requirement to the pattern. "When an alarm fires, run a remediation automatically" is an
+**EventBridge rule on the alarm state change, targeting SSM Automation**. "React to AWS scheduled
+maintenance in every account" is **AWS Health organizational view** in the management or delegated
+admin account. "Read a queue and call an API with no code" is a **pipe**. "Run a task at 09:00 in
+each customer's time zone" is **EventBridge Scheduler**. "Call a SaaS webhook with OAuth" is an
+**API destination**.
+</Callout>
+
+## Practice scenarios
+
+<ScenarioDrill drill="eventbridge-design" />
+
+## Where to go next
+
+This journey covered EventBridge for skills 1.1.1, 1.1.5 and 5.4.1 of the SAP-C03 exam guide. The
+<StepLink service="sqs" step="what-is-amazon-sqs">SQS journey</StepLink> covers the queues that sit
+behind many rules, and the
+<StepLink service="sns" step="what-is-amazon-sns">SNS journey</StepLink> covers the topics that fan
+events out to people and systems. **Amazon Kinesis** is next in the series, then **AWS Lambda**
+and **AWS Step Functions**.
+
+## Key terms
+
+<KeyTerms>
+  <Term name="Alarm State Change event">The event CloudWatch sends to EventBridge when an alarm changes state. CloudWatch guarantees its delivery.</Term>
+  <Term name="SSM Automation runbook">A Systems Manager document that runs remediation steps. A rule or universal target can start it.</Term>
+  <Term name="Organizational view">The AWS Health setting that sends Health events for every account in an organization to the management or delegated administrator account.</Term>
+  <Term name="API destination">An HTTPS endpoint used as a target, with a connection that holds its authorization and an optional invocation rate.</Term>
+  <Term name="Flexible time window">An EventBridge Scheduler setting that lets a schedule run at any point within a window, to spread load.</Term>
+</KeyTerms>
