@@ -125,9 +125,13 @@ must match every filter, and a subscriber with no filter receives every event on
 | `SYSTEM_METADATA` | Fields EventBridge sets, such as `aws:Source`, `EventGroupId` and `aws:DeliveryType` | All except wildcards |
 
 All the filters on a subscriber share **4,096 bytes**, and you can change a subscriber's filters 24
-times in any rolling 24 hours. A rule's pattern moves to a subscriber unchanged as a `DATA` filter,
-as long as producers publish with `PutEvents`. The same pattern matches nothing on events published
-with `PutRawEvents`, because their fields aren't nested under `detail`.
+times in any rolling 24 hours.
+
+**Moving a rule to a subscriber.** You can copy a Classic rule's event pattern into a subscriber's
+`DATA` filter without changing it, if producers publish with `PutEvents`. `PutEvents` wraps your
+fields in the same envelope a Classic bus uses, with your fields under `detail`. `PutRawEvents`
+doesn't, so your fields sit at the top level, and a copied pattern that looks under `detail` matches
+nothing.
 
 **Proving where an event came from.** Any publisher can write `"source": "aws.s3"` into its own
 payload. EventBridge writes the `aws:Source` system metadata field itself, and no publish call can
