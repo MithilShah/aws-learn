@@ -1,0 +1,187 @@
+---
+title: "Kinesis On-Demand vs Provisioned Capacity and Scaling"
+navTitle: "Capacity modes and scaling"
+description: "Kinesis capacity modes compared: On-demand Standard, On-demand Advantage and provisioned. How on-demand scales, how to size shards, and the resharding limits."
+summary: "The three capacity modes, how on-demand streams scale and when they throttle, how to size and reshard a provisioned stream, and how to switch modes."
+order: 3
+sources:
+  - title: "Choose the right mode to stream in"
+    url: https://docs.aws.amazon.com/streams/latest/dev/how-do-i-size-a-stream.html
+  - title: "Quotas and limits"
+    url: https://docs.aws.amazon.com/streams/latest/dev/service-sizes-and-limits.html
+  - title: "UpdateShardCount"
+    url: https://docs.aws.amazon.com/kinesis/latest/APIReference/API_UpdateShardCount.html
+  - title: "Reshard a stream"
+    url: https://docs.aws.amazon.com/streams/latest/dev/kinesis-using-sdk-java-resharding.html
+  - title: "Complete the resharding action"
+    url: https://docs.aws.amazon.com/streams/latest/dev/kinesis-using-sdk-java-after-resharding.html
+  - title: "Develop enhanced fan-out consumers with dedicated throughput"
+    url: https://docs.aws.amazon.com/streams/latest/dev/enhanced-consumers.html
+  - title: "Monitor the Amazon Kinesis Data Streams service with Amazon CloudWatch"
+    url: https://docs.aws.amazon.com/streams/latest/dev/monitoring-with-cloudwatch.html
+  - title: "Amazon Kinesis Data Streams FAQs"
+    url: https://aws.amazon.com/kinesis/data-streams/faqs/
+lastVerified: 2026-12-17
+---
+
+A stream's capacity is the sum of its shards: 1 MB or 1,000 records per second of writes for each
+one. The **capacity mode** decides who sets the number of shards and what you pay for. This step
+covers the three modes, how an on-demand stream scales and when it throttles, how to size a
+provisioned stream, and the limits on changing it.
+
+In the running example, the store's `clickstream` stream takes 2,000 records per second of 1 KB
+each on a normal day, and five times that during a sale.
+
+## The three modes
+
+| | On-demand Standard | On-demand Advantage | Provisioned |
+|---|---|---|---|
+| Who sets the shard count | Kinesis | Kinesis | **You** |
+| Scope | Per stream. The default | An **account setting per Region** that applies to every on-demand stream | Per stream |
+| You pay for | Data written and read, plus a charge per stream | Data written and read, at rates **at least 60% lower**, with no charge per stream | Each **shard**, per hour |
+| Commitment | None | At least **25 MiB per second** of ingest and 25 MiB per second of retrieval across all on-demand streams. A shortfall is billed. 24 hours minimum | None |
+| A sudden spike | Up to **double** the peak of the last 30 days | The same, plus **warm throughput** you set in advance | Throttled until you add shards |
+| Registered consumers per stream | 20 | **50** | 20 |
+| Control over individual shards | None | None | Split and merge any shard |
+| Fits | Unpredictable or highly variable traffic, and new workloads | Steady usage near or above the commitment, many fan-out consumers, or hundreds of streams | Predictable traffic that is easy to forecast, or a need to control how data spreads across shards |
+
+Queues on a stream and managed data delivery (steps 4 and 6) work only on on-demand streams, in
+either on-demand mode.
+
+## How an on-demand stream scales
+
+An on-demand stream has shards too. Kinesis adds and removes them for you.
+
+- A new stream starts with **4 MB per second** of write capacity and 8 MB per second of read
+  capacity.
+- The stream accommodates up to **double its peak write throughput of the previous 30 days**. A
+  stream that has peaked at 40 MB per second can take 80 MB per second straight away.
+- If traffic rises to **more than double the previous peak within 15 minutes**, writes can be
+  throttled while the stream scales. Producers must retry.
+- Kinesis splits a shard when its incoming traffic passes **500 KB per second**, within 15 minutes.
+  It splits evenly. It doesn't isolate one busy partition key, so a hot key is still throttled
+  (step 2).
+- The ceiling is **10 GB per second** of writes in US East (N. Virginia), US West (Oregon) and
+  Europe (Ireland), and 200 MB per second in other Regions unless AWS Support raises it.
+
+Take the store's sale. Normal traffic is about 2 MB per second, and the stream can absorb 4 MB per
+second at once. The sale brings 10 MB per second in the first minutes, which is more than double,
+so writes can be throttled for about 15 minutes, at the moment the data matters most.
+
+**On-demand Advantage** solves that with **warm throughput**. Before the sale, set the stream's
+warm throughput to 10 MB per second, and the capacity is there when the traffic arrives. Warm
+throughput costs nothing extra. After a burst, setting it to the same or a lower value scales the
+stream back down, to that value or to what the last hour's peak needs, whichever is higher.
+
+## Sizing a provisioned stream
+
+In provisioned mode you choose the number of shards. The Developer Guide gives this formula, with
+bandwidth in KiB per second:
+
+```text
+number_of_shards = ceiling(max(incoming_write_bandwidth / 1024, outgoing_read_bandwidth / 2048))
+```
+
+Incoming write bandwidth is the average record size times the records per second. Outgoing read
+bandwidth is the write bandwidth times the number of consumer applications, because consumers
+that poll with `GetRecords` **share** each shard's 2 MB per second.
+
+| | Normal day | Sale day |
+|---|---|---|
+| Records per second, at 1 KB each | 2,000 | 10,000 |
+| Write bandwidth | 2,000 KB/s, so 1.95 | 10,000 KB/s, so 9.77 |
+| Read bandwidth, three polling consumers | 6,000 KB/s, so 2.93 | 30,000 KB/s, so 14.65 |
+| **Shards needed** | **3** | **15** |
+| Shards needed if all three use enhanced fan-out | 2 | 10 |
+
+Two points from the table:
+
+- **Readers can set the shard count.** With three polling consumers, the read side needs more
+  shards than the write side. Enhanced fan-out gives each registered consumer its own 2 MB per
+  second per shard, so only the write side counts. Step 4 covers the trade-off.
+- **The formula counts bytes only.** A shard also stops at **1,000 records per second**. With
+  100-byte records, 5,000 records per second is under 1 MB but needs 5 shards. Check both limits, or
+  aggregate small records with the Kinesis Producer Library.
+
+## Changing the shard count
+
+`UpdateShardCount` changes a provisioned stream to a target number of shards. The stream stays
+readable and writable while its status is `UPDATING`. The defaults limit how fast you can move:
+
+- At most **10 changes per rolling 24 hours** per stream.
+- Up to **double** the current count, or down to **half**, in one call.
+- Up to 10,000 shards per stream, and never past the account's shard quota.
+
+So the store can't go from 3 shards to 15 in one call. It takes three: 3 to 6, 6 to 12, and 12 to
+15. A provisioned stream doesn't scale by itself. You watch the metrics and change the count, or
+run an administrative application that does it.
+
+Underneath, Kinesis **splits** one shard into two or **merges** two into one. You can also call
+`SplitShard` and `MergeShards` yourself to act on a particular shard, such as a hot one.
+
+<Figure
+  caption="Splitting a shard: the parent closes and two children take over its hash range"
+  description="Shard 2 is split. It becomes a parent shard that is closed to new writes but still holds its earlier records, which stay readable until their retention period ends. Two new child shards, shard 4 and shard 5, take the lower and upper parts of the parent's hash key range and receive all new records for those keys. A consumer reads the parent shard to its end before it starts on the children, which keeps each key's records in order."
+>
+  <Diagram width={640} height={200} label="Shard 2 is split into child shards 4 and 5; a consumer reads the closed parent first and then the children">
+    <ServiceNode x={8} y={72} width={196} height={56} label="Shard 2" sublabel="Parent: closed to writes" tone="slate" />
+    <Arrow from={[204, 90]} to={[252, 44]} />
+    <Arrow from={[204, 110]} to={[252, 156]} />
+    <ServiceNode x={252} y={16} width={196} height={56} label="Shard 4" sublabel="Child: lower hash range" tone="pink" />
+    <ServiceNode x={252} y={128} width={196} height={56} label="Shard 5" sublabel="Child: upper hash range" tone="pink" />
+    <Arrow from={[448, 44]} to={[496, 90]} />
+    <Arrow from={[448, 156]} to={[496, 110]} />
+    <ServiceNode x={496} y={72} width={136} height={56} label="Consumer" sublabel="Parent first" tone="teal" />
+  </Diagram>
+</Figure>
+
+A resharding operation changes where **new** records go. Records already in the parent shard stay
+there, readable until they expire, and the parent moves from `OPEN` to `CLOSED` and finally to
+`EXPIRED`. A consumer that cares about order must finish the parent before reading the children.
+The Kinesis Client Library does that for you. The temporary shards a resize creates count toward
+the account's shard quota.
+
+## Switching modes
+
+Each stream can switch between on-demand and provisioned **twice in 24 hours**. The switch doesn't
+interrupt producers or consumers, and the stream keeps the shards it had. From then on, either
+Kinesis manages them or you do.
+
+On-demand Advantage is switched on for the whole account in a Region. Once on, it stays on for at
+least 24 hours. To turn it off, remove any warm throughput from the streams first.
+
+## Knowing when capacity is short
+
+| CloudWatch metric | What it tells you |
+|---|---|
+| `WriteProvisionedThroughputExceeded` | Records rejected because a shard hit 1 MB or 1,000 records per second. If total traffic is well under the stream's capacity, suspect a hot shard |
+| `ReadProvisionedThroughputExceeded` | `GetRecords` calls throttled because polling consumers together passed 2 MB or 5 calls per second on a shard |
+| `GetRecords.IteratorAgeMilliseconds` | How far behind the consumers are. A value that keeps growing means they can't keep up |
+
+A throttled write isn't stored. The producer gets an error for that record and must send it again.
+Step 5 covers how.
+
+<Callout type="exam">
+"Unpredictable or spiky traffic with the least operational work" means **on-demand**. "Predictable
+traffic" or "control over individual shards" means **provisioned**. "A planned event will bring
+several times the usual peak" means **warm throughput with On-demand Advantage**, or a provisioned
+stream scaled up **in advance**, because on-demand covers only double the recent peak without
+throttling. Remember that `UpdateShardCount` only doubles or halves per call, and that polling
+consumers can force more shards than the writes do.
+</Callout>
+
+## Practice scenarios
+
+<ScenarioDrill drill="kinesis-capacity" />
+
+## Key terms
+
+<KeyTerms>
+  <Term name="Capacity mode">How a stream's shards are managed and billed: On-demand Standard, On-demand Advantage or provisioned.</Term>
+  <Term name="On-demand mode">Kinesis adds and removes shards to match traffic, up to double the peak of the last 30 days without throttling.</Term>
+  <Term name="On-demand Advantage">An account-level setting per Region that lowers on-demand rates, removes the per-stream charge, allows warm throughput and 50 registered consumers, and commits the account to a minimum usage.</Term>
+  <Term name="Warm throughput">Write capacity that you tell an on-demand stream to hold ready, ahead of an expected increase.</Term>
+  <Term name="Provisioned mode">You set the number of shards and pay for each one by the hour.</Term>
+  <Term name="Resharding">Changing the number of shards by splitting one shard into two or merging two into one.</Term>
+  <Term name="Parent and child shards">The shard that a split or merge closes, and the shards that replace it.</Term>
+</KeyTerms>

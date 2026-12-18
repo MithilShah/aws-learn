@@ -46,7 +46,7 @@ ones get added as they're needed.
 | 1 | `sqs` | Amazon SQS | Application Integration | 1.1.1, 1.1.9, 1.1.13 | Live |
 | 2 | `sns` | Amazon SNS | Application Integration | 1.1.1, 5.3.4 | Live |
 | 3 | `eventbridge` | Amazon EventBridge | Application Integration | 1.1.1, 1.1.5, 5.4.1 | Live |
-| 4 | `kinesis` | Amazon Kinesis Data Streams and Data Firehose | Analytics | 1.1.1, 1.1.3 | |
+| 4 | `kinesis` | Amazon Kinesis Data Streams and Data Firehose | Analytics | 1.1.1, 1.1.3 | Live |
 | 5 | `lambda` | AWS Lambda | Compute | 1.1.3, 1.1.9, 3.1.2, 5.4.4 | |
 | 6 | `dynamodb` | Amazon DynamoDB | Database | 1.1.2, 1.5.3, 1.5.4, 1.5.6, 3.2.3, 3.4.3 | |
 | 7 | `elasticache` | Amazon ElastiCache and MemoryDB | Database | 1.1.2, 1.5.6 | |
@@ -135,9 +135,9 @@ already covered by a live journey.
 
 | Skill | Topic (short) | Journey |
 |---|---|---|
-| 1.1.1 | Event-driven messaging: idempotency, ordering, delivery | `sqs` ✓ (queues), `sns` ✓, `eventbridge` ✓, `kinesis` |
+| 1.1.1 | Event-driven messaging: idempotency, ordering, delivery | `sqs` ✓ (queues), `sns` ✓, `eventbridge` ✓, `kinesis` ✓ |
 | 1.1.2 | Stateless apps, externalized state | `dynamodb`, `elasticache`, `s3` |
-| 1.1.3 | Serverless data pipelines | `kinesis`, `lambda`, `glue-athena` |
+| 1.1.3 | Serverless data pipelines | `kinesis` ✓ (streams, Firehose), `lambda`, `glue-athena` |
 | 1.1.4 | Durable multi-step workflows | `step-functions`, `lambda` (durable functions) |
 | 1.1.5 | Cross-account and cross-Region event routing | `eventbridge` ✓ |
 | 1.1.6 | Container orchestration | `ecs`, `eks` |

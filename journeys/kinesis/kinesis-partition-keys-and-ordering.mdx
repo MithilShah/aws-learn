@@ -1,0 +1,171 @@
+---
+title: "Kinesis Partition Keys, Ordering and Hot Shards"
+navTitle: "Partition keys and ordering"
+description: "How a Kinesis partition key picks a shard, what ordering a stream guarantees, how to choose a key, and how to find and fix hot shards. With practice scenarios."
+summary: "How a partition key maps to a shard, what order Kinesis keeps and what it doesn't, how to choose a key, and what to do about hot shards."
+order: 2
+sources:
+  - title: "Amazon Kinesis Data Streams terminology and concepts"
+    url: https://docs.aws.amazon.com/streams/latest/dev/key-concepts.html
+  - title: "PutRecord"
+    url: https://docs.aws.amazon.com/kinesis/latest/APIReference/API_PutRecord.html
+  - title: "PutRecords"
+    url: https://docs.aws.amazon.com/kinesis/latest/APIReference/API_PutRecords.html
+  - title: "UpdateStreamRecordDistributionStrategy"
+    url: https://docs.aws.amazon.com/kinesis/latest/APIReference/API_UpdateStreamRecordDistributionStrategy.html
+  - title: "Choose the right mode to stream in"
+    url: https://docs.aws.amazon.com/streams/latest/dev/how-do-i-size-a-stream.html
+  - title: "Decide on a strategy for resharding"
+    url: https://docs.aws.amazon.com/streams/latest/dev/kinesis-using-sdk-java-resharding-strategies.html
+  - title: "Complete the resharding action"
+    url: https://docs.aws.amazon.com/streams/latest/dev/kinesis-using-sdk-java-after-resharding.html
+  - title: "Monitor the Amazon Kinesis Data Streams service with Amazon CloudWatch"
+    url: https://docs.aws.amazon.com/streams/latest/dev/monitoring-with-cloudwatch.html
+  - title: "Using Lambda to process records from Amazon Kinesis Data Streams"
+    url: https://docs.aws.amazon.com/lambda/latest/dg/with-kinesis.html
+lastVerified: 2026-12-17
+---
+
+The exam guide's example for ordering in skill 1.1.1 is "Amazon Kinesis with partition keys". The
+partition key is one string on each record, and it decides three things at once: which records stay
+in order, how evenly the load spreads across shards, and how far consumers can work in parallel.
+This step covers how the key maps to a shard, what order Kinesis keeps, and how to choose a key.
+
+In the running example, the store's recommendations service must see each customer's clicks in the
+order they happened. A "remove from cart" processed before the "add to cart" it undoes gives the
+wrong result.
+
+## From partition key to shard
+
+Kinesis runs the partition key through an **MD5 hash**, which gives a 128-bit number. Each shard
+owns a range of those numbers, called its **hash key range**. The record goes to the shard whose
+range contains its number.
+
+The same key always hashes to the same number, so **all records with one partition key go to one
+shard**, and a shard stores its records in the order it received them.
+
+<Figure
+  caption="One record's path from partition key to shard to consumer"
+  description="Four stages. The website writes a record with the partition key customer-1017. Kinesis applies an MD5 hash to the key, which gives a 128-bit number. The stream has three shards that each own a third of the hash values, and the number falls in the range of shard 2, so the record is appended to shard 2. A consumer reads shard 2 in order, so it sees every record for customer-1017 in the order they were stored."
+>
+  <Stepper
+    label="How a partition key picks a shard"
+    stages={[
+      { title: 'The producer sets a key.', text: 'The website writes a record with the partition key customer-1017.' },
+      { title: 'Kinesis hashes the key.', text: 'MD5 turns the key into a 128-bit number. The same key always gives the same number.' },
+      { title: 'The number picks the shard.', text: 'Each shard owns a range of hash values. This number falls in the range of shard 2, so the record is appended there.' },
+      { title: 'The consumer reads the shard in order.', text: 'Every record for customer-1017 is in shard 2, in the order it was stored: view, add to cart, checkout.' },
+    ]}
+  >
+    <Diagram width={640} height={230} label="A record with key customer-1017 is hashed with MD5 and stored in shard 2 of three shards, which a consumer reads in order">
+      <ServiceNode x={8} y={87} width={124} height={56} label="Website" sublabel="customer-1017" tone="orange" stage="1" />
+      <Arrow from={[132, 115]} to={[164, 115]} stage="2" />
+      <ServiceNode x={164} y={87} width={124} height={56} label="MD5 hash" sublabel="128-bit number" tone="slate" stage="2" />
+      <Arrow from={[288, 115]} to={[320, 115]} stage="3" />
+      <ServiceNode x={320} y={8} width={150} height={56} label="Shard 1" sublabel="Lowest hashes" tone="pink" />
+      <ServiceNode x={320} y={87} width={150} height={56} label="Shard 2" sublabel="Middle hashes" tone="pink" stageFrom={3} />
+      <ServiceNode x={320} y={166} width={150} height={56} label="Shard 3" sublabel="Highest hashes" tone="pink" />
+      <Arrow from={[470, 115]} to={[502, 115]} stage="4" />
+      <ServiceNode x={502} y={87} width={130} height={56} label="Consumer" sublabel="Reads in order" tone="teal" stage="4" />
+    </Diagram>
+  </Stepper>
+</Figure>
+
+A producer can bypass the hash with `ExplicitHashKey`, which names the hash value directly and so
+picks the shard. That is for special cases, such as a producer that balances shards itself.
+
+## What "in order" means
+
+Kinesis keeps order **within a shard**. Because a key always maps to one shard, that gives you order
+**per partition key**. It gives you nothing across shards: a stream with three shards has three
+independent sequences, and Kinesis doesn't order a record in shard 1 against a record in shard 3.
+
+Three things have to hold for a consumer to see one key's records in order:
+
+- **The producer writes them in order.** `PutRecords` sends up to 500 records in one request, but it
+  **doesn't guarantee order**. A record in the middle can fail while later ones succeed, and the
+  retry then lands behind them. A producer that needs strict order for a key sends that key's
+  records one at a time with `PutRecord`, and passes the previous record's sequence number in
+  `SequenceNumberForOrdering`.
+- **One reader per shard at a time.** A stream consumer application assigns each shard to one
+  instance at a time. Lambda invokes one batch per shard at a time.
+- **The consumer handles failures without skipping ahead.** Step 5 covers what that costs.
+
+Two features keep per-key order while adding parallelism. Lambda's **parallelization factor** runs
+up to 10 batches from one shard at the same time, and still processes each partition key's records
+in order. And after a shard is split or merged, the Kinesis Client Library finishes the old (parent)
+shard before it starts on the new (child) shards, because the parent still holds older records for
+the same keys.
+
+<Callout type="misconception">
+"Kinesis is ordered" is true only inside a shard. If a design needs **every** record in one global
+order, the stream needs **one shard**, which caps it at 1 MB or 1,000 records per second. Most
+designs need order per entity, such as per customer, order or device, and that is what a partition
+key provides.
+</Callout>
+
+## Choosing a partition key
+
+A good key puts related records together and spreads unrelated records apart.
+
+| Partition key | Order you get | Spread across shards | Fits |
+|---|---|---|---|
+| Entity ID with many values, such as customer, order or device ID | Per entity | Even, as long as no single entity dominates | Events about one entity must be applied in order. The usual choice |
+| Random value per record, such as a UUID | None | The most even | Each record stands alone and throughput matters most |
+| Value with few distinct values, such as country, event type or date | Per value | **Skewed**. A popular value overloads one shard | Rarely. Avoid |
+| Tenant ID where one tenant sends most of the traffic | Per tenant | **Skewed** toward the big tenant | Use a composite key, such as tenant plus customer, and accept order per customer |
+
+Order needs only as much grouping as the business rule requires. The store needs order per
+customer, not per country, so `customer-1017` is the key. Choosing the country would give order it
+doesn't need and put half the traffic on one shard.
+
+## Hot shards
+
+A **hot shard** receives more than its share of traffic. Writes to it fail with
+`ProvisionedThroughputExceededException` once it passes 1 MB or 1,000 records per second, while the
+other shards sit below their limits. Adding shards to the stream doesn't help if the same keys
+still hash to the same place.
+
+To find one, turn on **enhanced (shard-level) monitoring**, which is charged, and compare
+`IncomingBytes` and `WriteProvisionedThroughputExceeded` per shard. Then fix the cause:
+
+- **Several busy keys share the shard.** Split that shard so its keys spread over two. Provisioned
+  mode lets you split a specific shard. On-demand mode splits shards evenly as traffic grows, but it
+  doesn't single out the hash values that carry the most traffic.
+- **One key is the problem.** No split helps, because every record with that key goes to one shard.
+  A single partition key can never exceed one shard's limits. Change the key so it has more values,
+  for example by adding a suffix, and give up order across the suffixes.
+- **Small records hit the 1,000-per-second limit.** Aggregate them with the Kinesis Producer
+  Library, which packs many user records into one Kinesis record.
+
+## When you don't need order
+
+If records are independent, a partition key only creates the risk of skew. An on-demand stream can
+use the **`AUTO` record distribution strategy**: Kinesis ignores the partition key and
+`ExplicitHashKey` and spreads records evenly across shards itself. The default strategy,
+`USER_PARTITION_KEY`, is the behavior described above. You can switch a stream between them at any
+time without downtime, and records already stored stay where they are. Provisioned streams don't
+support `AUTO`. A random key per record gets a similar spread on any stream.
+
+<Callout type="exam">
+"Process each customer's events in order" means **the customer ID as the partition key**. "Writes
+are throttled while most shards are idle" means a **hot shard from a skewed key**, and the fix is a
+key with more distinct values, not more shards. "Strict order from one producer" means `PutRecord`
+with `SequenceNumberForOrdering`, not `PutRecords`. An option that promises order across the whole
+stream with more than one shard is wrong.
+</Callout>
+
+## Practice scenarios
+
+<ScenarioDrill drill="kinesis-partition-keys" />
+
+## Key terms
+
+<KeyTerms>
+  <Term name="Hash key range">The range of MD5 hash values a shard owns. A record goes to the shard whose range contains the hash of its partition key.</Term>
+  <Term name="Per-key ordering">Records with the same partition key are stored in one shard and read in the order they were stored.</Term>
+  <Term name="Hot shard">A shard that receives more traffic than the others, usually because of a skewed partition key.</Term>
+  <Term name="ExplicitHashKey">A request parameter that sets the hash value directly, overriding the hash of the partition key.</Term>
+  <Term name="SequenceNumberForOrdering">A PutRecord parameter that guarantees increasing sequence numbers for one client writing to one partition key.</Term>
+  <Term name="Record distribution strategy">A setting on on-demand streams: USER_PARTITION_KEY places records by key, and AUTO spreads them evenly and ignores the key.</Term>
+</KeyTerms>

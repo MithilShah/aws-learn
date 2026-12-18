@@ -1,0 +1,57 @@
+---
+title: "Amazon Kinesis Tutorial for Solutions Architects"
+navTitle: "Overview"
+description: "Learn Amazon Kinesis Data Streams and Amazon Data Firehose in depth: shards, partition keys, capacity modes, consumers, retries, replay and data pipelines."
+summary: "A six-step journey through Amazon Kinesis Data Streams and Amazon Data Firehose, from shards and partition keys to the serverless data pipelines tested on the SA Pro exam."
+sources:
+  - title: "What is Amazon Kinesis Data Streams?"
+    url: https://docs.aws.amazon.com/streams/latest/dev/introduction.html
+  - title: "What is Amazon Data Firehose?"
+    url: https://docs.aws.amazon.com/firehose/latest/dev/what-is-this-service.html
+  - title: "AWS Certified Solutions Architect - Professional (SAP-C03) exam guide"
+    url: https://docs.aws.amazon.com/aws-certification/latest/solutions-architect-professional-03/solutions-architect-professional-03.html
+  - title: "Content Domain 1: Architecture Design and Implementation Built for the Cloud"
+    url: https://docs.aws.amazon.com/aws-certification/latest/solutions-architect-professional-03/solutions-architect-professional-03-domain1.html
+lastVerified: 2026-12-17
+---
+
+**Amazon Kinesis Data Streams** stores a continuous flow of records, such as clicks, logs, sensor
+readings or orders, and lets several applications read the same records in real time. Records with
+the same partition key stay in order, and they remain in the stream for a retention period, so a
+consumer can fall behind, catch up or read them again. **Amazon Data Firehose** is the companion
+service that delivers streaming data to stores such as Amazon S3 without any consumer code.
+
+This journey covers both at the depth of the **AWS Certified Solutions Architect - Professional
+(SAP-C03)** exam. Two skills in the exam guide name them:
+
+- **1.1.1**: design event-driven architectures with appropriate idempotency, ordering and delivery
+  guarantees. The guide's example is "Amazon Kinesis with partition keys".
+- **1.1.3**: design serverless data processing and analysis pipelines, with Amazon Kinesis Data
+  Streams, AWS Glue, Amazon Athena and AWS Lambda.
+
+Across six steps you'll go from *what a stream, a shard and a record are* through *partition keys
+and ordering*, *capacity modes and scaling*, *consumers and enhanced fan-out* and *retries,
+duplicates and replay*, to *Amazon Data Firehose and serverless data pipelines*. Every step uses
+exact limits from the AWS documentation and cites its sources. Steps 2 to 6 end with practice
+scenarios, where every option is explained, right or wrong.
+
+The running example is the online store from the SQS, SNS and EventBridge journeys. Its website and
+mobile app send **clickstream events** (page views, searches and add-to-cart actions) to a stream
+named `clickstream`. A recommendations service, a live dashboard and the data lake all read it.
+
+<Callout type="note">
+Kinesis Data Streams has grown beyond shards and the Kinesis Client Library. The current Developer
+Guide also covers On-demand Advantage mode, records of up to 10 MiB, queues on a stream, and managed
+delivery to Apache Iceberg tables and Amazon S3. Practice questions written earlier assume the
+older model. Each step says what is new and what most existing designs still use.
+</Callout>
+
+## Key terms
+
+<KeyTerms>
+  <Term name="Amazon Kinesis Data Streams">A serverless service that stores streams of records and lets several consumers read them in real time, in order within a partition key.</Term>
+  <Term name="Shard">A sequence of records in a stream, and the stream's unit of capacity.</Term>
+  <Term name="Partition key">A string the producer sets on each record. Records with the same key go to the same shard and stay in order.</Term>
+  <Term name="Consumer">An application that reads and processes the records in a stream.</Term>
+  <Term name="Amazon Data Firehose">A managed service that buffers streaming data and delivers it to destinations such as Amazon S3, Amazon Redshift and OpenSearch Service.</Term>
+</KeyTerms>

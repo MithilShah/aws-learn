@@ -1,0 +1,213 @@
+---
+title: "Kinesis Consumers: Enhanced Fan-Out, Lambda and Queues"
+navTitle: "Consumers and fan-out"
+description: "Kinesis consumers compared: shared throughput vs enhanced fan-out, the Kinesis Client Library, Lambda event source mappings, queues and cross-account access."
+summary: "Shared throughput and enhanced fan-out, the Kinesis Client Library, Lambda as a consumer, queues for work that needs no order, and consumers in other accounts."
+order: 4
+sources:
+  - title: "Read data from Kinesis data streams"
+    url: https://docs.aws.amazon.com/streams/latest/dev/building-consumers.html
+  - title: "Develop enhanced fan-out consumers with dedicated throughput"
+    url: https://docs.aws.amazon.com/streams/latest/dev/enhanced-consumers.html
+  - title: "Use Kinesis Client Library"
+    url: https://docs.aws.amazon.com/streams/latest/dev/kcl.html
+  - title: "DynamoDB metadata tables and load balancing in KCL"
+    url: https://docs.aws.amazon.com/streams/latest/dev/kcl-dynamoDB.html
+  - title: "Using Lambda to process records from Amazon Kinesis Data Streams"
+    url: https://docs.aws.amazon.com/lambda/latest/dg/with-kinesis.html
+  - title: "Lambda parameters for Amazon Kinesis Data Streams event source mappings"
+    url: https://docs.aws.amazon.com/lambda/latest/dg/services-kinesis-parameters.html
+  - title: "Implementing stateful Kinesis Data Streams processing in Lambda"
+    url: https://docs.aws.amazon.com/lambda/latest/dg/services-kinesis-windows.html
+  - title: "Consume records with a queue"
+    url: https://docs.aws.amazon.com/streams/latest/dev/queues-overview.html
+  - title: "How queues work"
+    url: https://docs.aws.amazon.com/streams/latest/dev/queues-how-queues-work.html
+  - title: "Quotas and limits for queues"
+    url: https://docs.aws.amazon.com/streams/latest/dev/queues-quotas.html
+  - title: "Share access using resource-based policies"
+    url: https://docs.aws.amazon.com/streams/latest/dev/resource-based-policy-examples.html
+  - title: "What is server-side encryption for Kinesis Data Streams?"
+    url: https://docs.aws.amazon.com/streams/latest/dev/what-is-sse.html
+  - title: "Amazon Kinesis stream as a source for EventBridge Pipes"
+    url: https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-pipes-kinesis.html
+  - title: "Amazon Kinesis Data Streams FAQs"
+    url: https://aws.amazon.com/kinesis/data-streams/faqs/
+lastVerified: 2026-12-17
+---
+
+A stream holds records for a limited time, so every consumer has to keep up. Three choices decide
+whether it can: how it reads the shards, what runs it, and whether it needs the records in order at
+all. This step covers each one, and then how a consumer in another account gets access.
+
+In the running example, the `clickstream` stream has three consumers: the recommendations service,
+a Lambda function that updates a live dashboard, and a Firehose stream that feeds the data lake.
+
+## Shared throughput and enhanced fan-out
+
+A stream consumer reads shards in one of two ways.
+
+<Figure
+  caption="Three consumers reading one shard with shared throughput, and with enhanced fan-out"
+  description="Two rows. In the top row, three consumers, one of them a Firehose stream, poll one shard with GetRecords. The shard serves 2 MB per second in total, so the three share it, and their calls together can't pass five per second. In the bottom row, three consumers are registered for enhanced fan-out. Kinesis pushes records to each of them over its own connection, and each one gets 2 MB per second from the shard regardless of the others. Firehose isn't among them, because it always polls."
+>
+  <Diagram width={640} height={320} label="One shard read by three polling consumers that share 2 MB per second, and by three enhanced fan-out consumers that get 2 MB per second each">
+    <ServiceNode x={8} y={47} width={170} height={56} label="Shard" sublabel="Shared throughput" tone="pink" />
+    <Arrow from={[178, 61]} to={[440, 24]} dashed />
+    <Arrow from={[178, 75]} to={[440, 75]} label="2 MB/s shared by all" dashed />
+    <Arrow from={[178, 89]} to={[440, 126]} dashed />
+    <ServiceNode x={440} y={4} width={192} height={40} label="Recommendations" tone="teal" />
+    <ServiceNode x={440} y={55} width={192} height={40} label="Dashboard function" tone="orange" />
+    <ServiceNode x={440} y={106} width={192} height={40} label="Firehose stream" tone="violet" />
+    <ServiceNode x={8} y={217} width={170} height={56} label="Shard" sublabel="Enhanced fan-out" tone="pink" />
+    <Arrow from={[178, 231]} to={[440, 194]} />
+    <Arrow from={[178, 245]} to={[440, 245]} label="2 MB/s for each" />
+    <Arrow from={[178, 259]} to={[440, 296]} />
+    <ServiceNode x={440} y={174} width={192} height={40} label="Recommendations" tone="teal" />
+    <ServiceNode x={440} y={225} width={192} height={40} label="Dashboard function" tone="orange" />
+    <ServiceNode x={440} y={276} width={192} height={40} label="Third consumer" tone="violet" />
+  </Diagram>
+</Figure>
+
+| | Shared throughput | Enhanced fan-out |
+|---|---|---|
+| Read throughput | **2 MB per second per shard, shared** by every consumer of that shard | **2 MB per second per shard for each** registered consumer |
+| How records arrive | The consumer **polls** with `GetRecords` over HTTP, and all consumers share 5 calls per second per shard | Kinesis **pushes** records over HTTP/2 with `SubscribeToShard` |
+| Delay from write to read | About **200 ms** with one consumer, about **1,000 ms** with five | About **70 ms**, with one consumer or five |
+| Limit | The shard's read limits | **20** registered consumers per stream, **50** with On-demand Advantage |
+| Cost | No charge for the consumer itself | A charge per consumer-shard hour and for data retrieved. With On-demand Advantage, retrieval costs no more than standard retrieval |
+
+One or two polling consumers are usually fine. Add enhanced fan-out when a third consumer arrives,
+when a consumer needs low latency, or when polling consumers would force you to add shards only for
+their reads (step 3). A registered consumer belongs to one stream, and each application that reads
+with enhanced fan-out registers its own.
+
+Firehose always polls. It calls `GetRecords` once per second for each shard, so it counts against
+the shared 2 MB per second like any other polling consumer.
+
+## What runs the consumer
+
+**The Kinesis Client Library (KCL)** is a Java library that you build into your own application,
+which runs on Amazon EC2, Amazon ECS or Amazon EKS. Other languages use it through a helper process.
+It does the work that makes a fleet of instances behave as one consumer:
+
+- It assigns each shard to **one worker at a time** with a **lease**, and rebalances the leases when
+  workers start or stop.
+- It records a **checkpoint**, the sequence number up to which the application has finished, so a
+  replacement worker resumes from there.
+- It follows splits and merges, and finishes a parent shard before starting its children.
+- It keeps this state in **Amazon DynamoDB**. KCL 3.x creates three tables per application (a lease
+  table, a worker metrics table and a coordinator state table), in on-demand capacity mode by
+  default. They are billed to your account, and the application name must be unique per account and
+  Region because it names the lease table.
+- From version 2.0, it uses enhanced fan-out.
+
+Because one worker holds a shard, running more workers than shards adds no throughput. The shard
+count is the limit on parallelism.
+
+**AWS Lambda** reads a stream through an **event source mapping**. Lambda polls each shard, collects
+a batch and invokes the function synchronously. There are no servers and no DynamoDB tables to
+manage.
+
+| Event source mapping setting | Default | Range and notes |
+|---|---|---|
+| `BatchSize` | 100 records | Up to 10,000. A batch also stops at 6 MB |
+| `MaximumBatchingWindowInSeconds` | 0 | Up to 300. Lambda waits this long to fill a batch |
+| `ParallelizationFactor` | 1 | Up to 10 concurrent batches per shard, still in order per partition key |
+| `StartingPosition` | Required | `LATEST`, `TRIM_HORIZON` or `AT_TIMESTAMP` |
+| `TumblingWindowInSeconds` | Off | Up to 900. Lambda passes a state of up to 1 MB per shard between invocations, for aggregates |
+| Event source | The stream ARN | Or a registered consumer's ARN, to read with enhanced fan-out |
+
+Lambda runs one batch per shard at a time, so its concurrency is the number of shards times the
+parallelization factor. A stream with 100 shards and a factor of 2 can run 200 invocations at once.
+To process faster, raise the factor or add shards. The retry settings matter as much as these, and
+step 5 covers them.
+
+**Other managed consumers.** **Amazon Managed Service for Apache Flink** runs stateful analytics
+such as windows and joins, and **Amazon Data Firehose** delivers records to a store. Step 6 covers
+both. **EventBridge Pipes** can take a stream as its source, filter and enrich the records, and send
+them to one target, keeping their order. The
+<StepLink service="eventbridge" step="eventbridge-design-patterns">EventBridge journey</StepLink>
+covers pipes.
+
+## Queues: consumers that don't need order
+
+A stream consumer pays for order with rigid parallelism: one worker per shard, and one bad record
+holds up the shard. Many jobs don't need order. Sending a "you left something in your cart" email
+for one customer has nothing to do with the next customer's record.
+
+For those, an on-demand stream can have **queues**. A queue delivers the stream's records to a
+**queue consumer** and tracks each record's delivery state for it. Producers and the stream's other
+consumers don't change.
+
+- The consumer calls `ReceiveQueueRecords` for up to 10 records, processes them, and calls
+  `AcknowledgeQueueRecords`.
+- A received record is hidden from other instances for a **visibility timeout**: 30 seconds by
+  default, up to 12 hours. If it isn't acknowledged in time, the queue delivers it again.
+- After `MaxReceiveCount` receives without an acknowledgment, 6 by default, the record becomes a
+  **dead-letter record**. It stays on the same queue, where you can inspect it and then restore or
+  acknowledge it.
+- Delivery is **at least once** and **not in order**.
+- A queue has no retention of its own. Acknowledging a record doesn't remove it from the stream, and
+  an unacknowledged record expires when the stream's retention period ends.
+
+| | Stream consumer | Queue consumer |
+|---|---|---|
+| Order | Per partition key | None |
+| Parallelism | One instance per shard, or up to 10 batches per shard with Lambda | Add instances freely. No leases or checkpoints |
+| A record that fails | Holds up its shard until the consumer gives up on it | Is redelivered on its own, then set aside as a dead-letter record |
+| State to manage | Leases and checkpoints (KCL), or an event source mapping | None. Acknowledge each record |
+| Fits | Stateful work: running totals, sessions, anomaly detection | Stateless work: one job, one API call or one inference per record |
+| Stream mode | Any | On-demand only |
+
+A queue counts as one registered consumer, so queues and enhanced fan-out consumers share the
+stream's limit of 20, or 50 with On-demand Advantage. Up to 120,000 records can be in flight on a
+queue at once. Where delivery starts (`LATEST`, `TRIM_HORIZON` or `AT_TIMESTAMP`) is fixed when the
+queue is created.
+
+<Callout type="note">
+Queues on a stream are powered by Amazon SQS, and they use the same ideas: a visibility timeout, a
+receive count and dead-letter handling. Older designs get a similar result with a Lambda function
+that copies records from the stream into an SQS queue. The
+<StepLink service="sqs" step="visibility-timeout-and-polling">SQS journey</StepLink> explains
+visibility timeouts and receive counts in depth.
+</Callout>
+
+## Consumers in another account
+
+A stream, or one of its registered consumers, can carry a **resource-based policy** that names
+principals in other accounts. That lets a Lambda function or a KCL application in an analytics
+account read a stream owned by the store's account, with no role to assume.
+
+- The stream's owner attaches the policy with `PutResourcePolicy`, naming the other account's role
+  and the actions it may call. For a Lambda consumer, include `kinesis:DescribeStream`.
+- The consuming side refers to the stream by its **ARN**, and its own IAM policy must also allow
+  the actions.
+- If the stream is encrypted with the **AWS managed key**, it can't be shared this way. Switch the
+  stream to a **customer managed key**, and allow the other account's principal in the key policy.
+
+<Callout type="exam">
+"Several applications read the stream and they are falling behind" or "consumers need the lowest
+latency" means **enhanced fan-out**, not more shards. "A consumer on EC2 must resume where it
+stopped after a failure" means the **KCL with its DynamoDB lease table**. "Process each record
+independently with many workers" on a stream means a **queue**, or Lambda with a higher
+parallelization factor if order per key still matters. "A function in another account must read
+the stream" means a **resource-based policy on the stream**, plus a customer managed KMS key if the
+stream is encrypted.
+</Callout>
+
+## Practice scenarios
+
+<ScenarioDrill drill="kinesis-consumers" />
+
+## Key terms
+
+<KeyTerms>
+  <Term name="Shared-throughput consumer">A consumer that polls with GetRecords and shares each shard's 2 MB per second with the other polling consumers.</Term>
+  <Term name="Enhanced fan-out">A registered consumer that receives its own 2 MB per second from each shard, pushed over HTTP/2.</Term>
+  <Term name="Kinesis Client Library (KCL)">A library that assigns shards to workers with leases and tracks progress with checkpoints, both stored in DynamoDB.</Term>
+  <Term name="Checkpoint">The sequence number up to which a consumer has finished processing a shard.</Term>
+  <Term name="Event source mapping">The Lambda resource that reads a stream in batches and invokes a function with them.</Term>
+  <Term name="Parallelization factor">The number of batches Lambda processes from one shard at the same time, from 1 to 10, in order per partition key.</Term>
+  <Term name="Queue">A way to consume an on-demand stream one record at a time, with acknowledgments, redelivery and dead-letter records, and without ordering.</Term>
+</KeyTerms>

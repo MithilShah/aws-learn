@@ -25,4 +25,5 @@ export const SERVICES: readonly Service[] = [
   { id: 'sqs', name: 'Amazon SQS', category: 'Application Integration' },
   { id: 'sns', name: 'Amazon SNS', category: 'Application Integration' },
   { id: 'eventbridge', name: 'Amazon EventBridge', category: 'Application Integration' },
+  { id: 'kinesis', name: 'Amazon Kinesis', category: 'Analytics' },
 ];

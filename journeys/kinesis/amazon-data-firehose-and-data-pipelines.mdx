@@ -1,0 +1,252 @@
+---
+title: "Amazon Data Firehose and Serverless Data Pipelines"
+navTitle: "Firehose and data pipelines"
+description: "Amazon Data Firehose for Solutions Architects: buffering, Lambda transformation, Parquet conversion, failures, and Firehose vs Kinesis Data Streams vs SQS."
+summary: "How Firehose buffers, transforms and delivers streaming data, how it compares with managed delivery from a stream, and how streams, Lambda, Firehose and Athena form a serverless pipeline."
+order: 6
+sources:
+  - title: "What is Amazon Data Firehose?"
+    url: https://docs.aws.amazon.com/firehose/latest/dev/what-is-this-service.html
+  - title: "Choose source and destination for your Firehose stream"
+    url: https://docs.aws.amazon.com/firehose/latest/dev/create-name.html
+  - title: "Configure backup settings"
+    url: https://docs.aws.amazon.com/firehose/latest/dev/create-configure-backup.html
+  - title: "Transform source data in Amazon Data Firehose"
+    url: https://docs.aws.amazon.com/firehose/latest/dev/data-transformation.html
+  - title: "Handle failure in data transformation"
+    url: https://docs.aws.amazon.com/firehose/latest/dev/data-transformation-failure-handling.html
+  - title: "Convert input data format in Amazon Data Firehose"
+    url: https://docs.aws.amazon.com/firehose/latest/dev/record-format-conversion.html
+  - title: "Partition streaming data in Amazon Data Firehose"
+    url: https://docs.aws.amazon.com/firehose/latest/dev/dynamic-partitioning.html
+  - title: "Buffer data for dynamic partitioning"
+    url: https://docs.aws.amazon.com/firehose/latest/dev/buffering.html
+  - title: "Understand data delivery in Amazon Data Firehose"
+    url: https://docs.aws.amazon.com/firehose/latest/dev/basic-deliver.html
+  - title: "Handle data delivery failures"
+    url: https://docs.aws.amazon.com/firehose/latest/dev/retry.html
+  - title: "Amazon Data Firehose Quota"
+    url: https://docs.aws.amazon.com/firehose/latest/dev/limits.html
+  - title: "Configure source settings for Amazon Kinesis Data Streams"
+    url: https://docs.aws.amazon.com/firehose/latest/dev/writing-with-kinesis-streams.html
+  - title: "Data protection in Amazon Data Firehose"
+    url: https://docs.aws.amazon.com/firehose/latest/dev/encryption.html
+  - title: "Streaming tables and S3 delivery for Amazon Kinesis Data Streams"
+    url: https://docs.aws.amazon.com/streams/latest/dev/data-delivery.html
+  - title: "Delivery quotas and limits"
+    url: https://docs.aws.amazon.com/streams/latest/dev/data-delivery-quotas.html
+  - title: "What is Amazon Managed Service for Apache Flink?"
+    url: https://docs.aws.amazon.com/managed-flink/latest/java/what-is.html
+  - title: "Implementing stateful Kinesis Data Streams processing in Lambda"
+    url: https://docs.aws.amazon.com/lambda/latest/dg/services-kinesis-windows.html
+  - title: "Use Amazon Kinesis Data Streams with interface VPC endpoints"
+    url: https://docs.aws.amazon.com/streams/latest/dev/vpc.html
+lastVerified: 2026-12-17
+---
+
+Skill 1.1.3 of the exam guide asks you to design **serverless data processing and analysis
+pipelines**, and names Kinesis Data Streams, AWS Glue, Amazon Athena and AWS Lambda. A stream holds
+data for a while. A pipeline also has to land it somewhere it can be queried. This step covers
+**Amazon Data Firehose**, the service that does the landing, the newer managed delivery built into
+Kinesis Data Streams, the choices for processing, and how to tell these services apart.
+
+In the running example, the store wants every click in its data lake on Amazon S3, in a format
+Athena can query cheaply, with no servers to run.
+
+## What Firehose does
+
+Firehose is a fully managed **delivery** service. A **Firehose stream** takes records from one
+source, buffers them, optionally transforms and converts them, and writes them to one destination.
+You don't write a consumer, and you don't manage capacity.
+
+| | Options |
+|---|---|
+| **Sources** | **Direct PUT**: your code calls `PutRecord` or `PutRecordBatch`, or an AWS service writes to it, such as CloudWatch Logs, EventBridge, AWS IoT, Amazon SNS and AWS WAF logging. **A Kinesis data stream**. **Amazon MSK** |
+| **Destinations** | **Amazon S3**. **Amazon Redshift**, which Firehose loads by writing to S3 and then issuing a `COPY` command. **OpenSearch Service** and OpenSearch Serverless. **Apache Iceberg tables**. **Splunk**. **HTTP endpoints**, including partners such as Datadog, Dynatrace and New Relic |
+
+A record sent to Firehose can be up to 1,000 KiB, and `PutRecordBatch` takes up to 500 records or
+4 MiB per call. Snowflake is also a destination today, but AWS closes it to new customers on
+January 14, 2027 and ends it on December 15, 2027.
+
+## Buffering decides the latency
+
+Firehose collects records in a buffer and delivers when the buffer reaches a **size** or an
+**interval**, whichever comes first. For Amazon S3 the size is 1 to 128 MB (5 by default) and the
+interval is 0 to 900 seconds (**300 by default**). So with default settings, a quiet stream delivers
+every five minutes.
+
+Bigger buffers give fewer, larger objects, which is what query engines such as Athena prefer. A
+**zero-second interval** turns buffering off, and Firehose then delivers within a few seconds.
+Either way, Firehose is **near real time**. If something must react in under a second, that
+something reads a Kinesis data stream.
+
+## Transform, convert and partition
+
+Firehose can change the data on the way through, in three independent ways:
+
+- **Transform with Lambda.** Firehose invokes your function synchronously with a batch of records,
+  and the function returns each record transformed, with a status. The request and the response
+  are limited to 6 MB, and the function can run for up to 5 minutes. If the invocation fails,
+  Firehose retries three times by default, then writes the batch to a `processing-failed` folder in
+  S3. You can also keep an untouched copy of the source records in an S3 backup bucket.
+- **Convert the format.** For an S3 destination, Firehose converts **JSON to Apache Parquet or
+  ORC**, using a table schema from the **AWS Glue Data Catalog**. Columnar files are smaller and
+  faster to query. Input that isn't JSON, such as CSV, goes through a transformation Lambda first.
+- **Partition dynamically.** Firehose takes keys from each record, with a jq expression or a Lambda
+  function, and uses them in the S3 prefix, for example `year=2026/month=12/day=17/`. Queries that
+  filter on those keys then scan less data. A Firehose stream holds 500 **active partitions** by
+  default. Records beyond that go to an error prefix. Zero buffering isn't available with dynamic
+  partitioning.
+
+## Delivery guarantees and failures
+
+Firehose delivers **at least once**. A delivery that times out and is retried can produce
+duplicates, except for S3, Iceberg tables and Snowflake destinations. What happens when the
+destination is unavailable depends on the destination:
+
+| Destination | When delivery fails |
+|---|---|
+| Amazon S3 | Firehose keeps retrying. With Direct PUT it retries for up to **24 hours**, and then the data is lost. With a Kinesis data stream or MSK as the source, it retries until the source's retention ends |
+| Amazon Redshift | Retries for the retry duration you set, 0 to 7,200 seconds, then skips that batch and writes a manifest to an `errors/` folder in S3 for a manual load |
+| OpenSearch Service | Retries for 0 to 7,200 seconds, then writes the skipped documents to a folder in S3 |
+| Splunk, HTTP endpoints | Waits for an acknowledgment, retries for the retry duration, then backs the data up to S3 |
+
+The pattern to remember is that **S3 is Firehose's safety net**. Failed transformations, failed
+conversions and undeliverable records for other destinations all end up in an S3 bucket, where you
+can inspect and reload them.
+
+Throughput scales on its own. With Direct PUT, a Firehose stream starts with a quota of 5 MiB per
+second in US East (N. Virginia), US West (Oregon) and Europe (Ireland), and 1 MiB per second
+elsewhere, and Firehose raises it when it sees throttling. With a Kinesis data stream as the
+source, that quota doesn't apply.
+
+## A stream in front of Firehose, or not
+
+Producers can write straight to Firehose. Put a Kinesis data stream in front when one of these is
+true:
+
+- **Something else needs the same records**, such as a Lambda function or a recommendations service.
+- **Something needs them within a second**, or in order per key.
+- **You want to replay**, or to survive a destination outage longer than 24 hours.
+
+With a data stream as its source, Firehose is one more shared-throughput consumer. It starts from
+the `LATEST` position, polls each shard once per second, and its own `PutRecord` operations are
+turned off. It also unpacks records that the Kinesis Producer Library aggregated.
+
+## Managed delivery from the stream itself
+
+An on-demand Kinesis data stream can now deliver its own records, with no Firehose stream and no
+consumer. There are two destinations: **streaming tables**, which are Apache Iceberg tables on
+Amazon S3 Tables, written as Parquet from a schema in the AWS Glue Schema Registry, and **general
+purpose S3 buckets**, which receive the records unchanged.
+
+| | Amazon Data Firehose | Managed delivery from Kinesis Data Streams |
+|---|---|---|
+| Source | Direct PUT, a data stream in any mode, or MSK | An **on-demand** data stream |
+| Destinations | S3, Redshift, OpenSearch, Iceberg tables, Splunk, HTTP endpoints | Iceberg tables on S3 Tables, or a general purpose S3 bucket |
+| Changing the data | Lambda transformation, format conversion, dynamic partitioning | **None**. Records are delivered as they are |
+| Freshness | Buffer interval of 0 to 900 seconds | 300 to 900 seconds |
+| Guarantee | At least once | **Exactly once per shard** |
+| Effect on other consumers | Polls, and shares each shard's 2 MB per second | Uses no read throughput and no registered consumer |
+| Where | HTTP endpoint destinations can be in another account or Region | Same Region as the stream. Only an S3 bucket can be in another account |
+| Old records | Starts at `LATEST` | No backfill. Delivers only what arrives after it starts |
+
+Choose managed delivery when the stream is on-demand and the records need no reshaping. Choose
+Firehose for transformation, for other destinations, for a provisioned stream, or when there is no
+stream at all.
+
+## Choosing how to process
+
+| Need | Use |
+|---|---|
+| Logic per record or per batch: enrich, filter, call an API, write to DynamoDB | A **Lambda** event source mapping on the stream (step 4) |
+| Simple totals over fixed windows of up to 15 minutes | **Lambda tumbling windows**, with up to 1 MB of state per shard |
+| Stateful analysis: custom windows, late-arriving events, fine control over state, SQL over a stream | **Amazon Managed Service for Apache Flink**, which runs Flink applications in Java, Scala, Python or SQL with checkpoints and automatic scaling |
+| Reshaping records on their way to a store | **Firehose** with a transformation Lambda and format conversion |
+| SQL over everything that has landed | **Athena** over S3, with table definitions in the Glue Data Catalog |
+
+## A serverless pipeline, end to end
+
+<Figure
+  caption="The store's clickstream pipeline: one stream, a real-time branch and an analytics branch"
+  description="Producers on the website and mobile app write clickstream records to a Kinesis data stream. Two consumers read it. On the real-time branch, a Lambda function processes each batch and updates a DynamoDB table that a live dashboard reads. On the analytics branch, a Firehose stream buffers the records, converts them to Parquet and writes them to Amazon S3, where Amazon Athena queries them with SQL."
+>
+  <Diagram width={640} height={220} label="Producers write to a Kinesis data stream, which feeds a Lambda function updating DynamoDB and a Firehose stream delivering Parquet to S3 for Athena">
+    <ServiceNode x={8} y={82} width={108} height={56} label="Producers" sublabel="Web and app" tone="orange" />
+    <Arrow from={[116, 110]} to={[140, 110]} />
+    <ServiceNode x={140} y={82} width={128} height={56} label="clickstream" sublabel="Data stream" tone="pink" />
+    <Arrow from={[268, 100]} to={[300, 44]} />
+    <Arrow from={[268, 120]} to={[300, 176]} />
+    <ServiceNode x={300} y={16} width={128} height={56} label="Lambda" sublabel="Per-record logic" tone="orange" />
+    <Arrow from={[428, 44]} to={[456, 44]} />
+    <ServiceNode x={456} y={16} width={176} height={56} label="DynamoDB" sublabel="Live dashboard" tone="indigo" />
+    <ServiceNode x={300} y={148} width={128} height={56} label="Firehose" sublabel="Buffer, Parquet" tone="violet" />
+    <Arrow from={[428, 176]} to={[456, 176]} />
+    <ServiceNode x={456} y={148} width={76} height={56} label="S3" sublabel="Data lake" tone="green" />
+    <Arrow from={[532, 176]} to={[560, 176]} />
+    <ServiceNode x={560} y={148} width={72} height={56} label="Athena" sublabel="SQL" tone="teal" />
+  </Diagram>
+</Figure>
+
+Design points for a pipeline like this:
+
+- **One stream, several branches.** The real-time branch and the analytics branch read the same
+  records independently. Adding a third reader later changes nothing for the first two.
+- **Shape the data for the query engine at delivery time.** Parquet and date-based prefixes cost
+  little in Firehose and save on every query afterward.
+- **Keep the raw data.** A copy of the unmodified records in S3 lets you rebuild anything
+  downstream after the stream's retention has passed.
+- **Encrypt and keep traffic private.** A stream can be encrypted at rest with an AWS KMS key, and
+  producers and consumers then need permission to use that key. When Firehose reads an encrypted
+  stream, Kinesis decrypts the records for it, and Firehose doesn't store them unencrypted at rest.
+  Applications in a VPC can reach Kinesis Data Streams through an interface VPC endpoint.
+
+## Kinesis, Firehose, SQS and EventBridge
+
+| | Kinesis Data Streams | Amazon Data Firehose | Amazon SQS | Amazon EventBridge |
+|---|---|---|---|---|
+| Job | Store ordered records for many readers | Deliver streaming data to a store | Hold work for one group of workers | Route events to targets by content |
+| Who consumes | Your code, Lambda, Flink, Firehose, queues | Nobody. Firehose writes to the destination | Your code, by polling | The targets of matching rules or subscribers |
+| Ordering | Per partition key | Not a feature | FIFO queues, per message group | FIFO subscribers on the Custom Event Bus |
+| Replay | Retention up to 365 days | No | No | Archive, or bus retention up to 365 days |
+| Capacity | Shards, managed by you or by Kinesis | Automatic | Automatic | Quotas per Region |
+
+SNS isn't in the table. It pushes each message to its subscribers, and the
+<StepLink service="sns" step="sns-design-patterns">SNS journey</StepLink> compares it with the
+others.
+
+<Callout type="exam">
+Map the requirement to the service. "Load streaming data into S3, Redshift or OpenSearch with the
+least operational overhead" is **Firehose**. "Convert to Parquet" or "partition by date in S3" is
+still **Firehose**, with format conversion and dynamic partitioning. "Several consumers", "replay"
+or "sub-second processing" puts a **Kinesis data stream** in front. "Stateful analytics on the
+stream with Apache Flink or SQL" is **Managed Service for Apache Flink**. "Ad hoc SQL over the
+landed data" is **Athena**. An answer that uses Firehose for real-time processing, or builds a
+custom consumer on EC2 only to copy a stream into S3, is the distractor.
+</Callout>
+
+## Practice scenarios
+
+<ScenarioDrill drill="kinesis-pipelines" />
+
+## Where to go next
+
+This journey covered Kinesis Data Streams and Data Firehose for skills 1.1.1 and 1.1.3 of the
+SAP-C03 exam guide. It completes skill 1.1.1 alongside the
+<StepLink service="sqs" step="what-is-amazon-sqs">SQS</StepLink>,
+<StepLink service="sns" step="what-is-amazon-sns">SNS</StepLink> and
+<StepLink service="eventbridge" step="what-is-amazon-eventbridge">EventBridge</StepLink> journeys.
+**AWS Lambda** is next in the series, then **Amazon DynamoDB**. **AWS Glue and Amazon Athena**, the
+other half of skill 1.1.3, get their own journey later.
+
+## Key terms
+
+<KeyTerms>
+  <Term name="Firehose stream">The Firehose resource that takes records from one source, buffers them and delivers them to one destination.</Term>
+  <Term name="Direct PUT">Writing to a Firehose stream directly, from your code or from an AWS service, with no Kinesis data stream in front.</Term>
+  <Term name="Buffering hints">The size and time interval at which Firehose delivers what it has collected, whichever is reached first.</Term>
+  <Term name="Record format conversion">Firehose converting JSON records to Parquet or ORC with a schema from the AWS Glue Data Catalog.</Term>
+  <Term name="Dynamic partitioning">Firehose placing records under S3 prefixes built from keys in the data.</Term>
+  <Term name="Managed data delivery">A Kinesis Data Streams feature that delivers an on-demand stream's records to Iceberg tables or Amazon S3 without a consumer.</Term>
+  <Term name="Amazon Managed Service for Apache Flink">A managed service for stateful stream processing with Apache Flink, formerly Kinesis Data Analytics.</Term>
+</KeyTerms>

@@ -1,0 +1,207 @@
+---
+title: "Kinesis Retries, Duplicates, Retention and Replay"
+navTitle: "Retries, duplicates and replay"
+description: "Kinesis delivers at least once. Learn where duplicates come from, idempotent consumers, how a bad record blocks a shard in Lambda, and replay with retention."
+summary: "Where duplicates come from, how to make consumers idempotent, how one bad record blocks a shard and how to stop it, and how retention makes replay possible."
+order: 5
+sources:
+  - title: "Handle duplicate records"
+    url: https://docs.aws.amazon.com/streams/latest/dev/kinesis-record-processor-duplicates.html
+  - title: "PutRecords"
+    url: https://docs.aws.amazon.com/kinesis/latest/APIReference/API_PutRecords.html
+  - title: "Using Lambda to process records from Amazon Kinesis Data Streams"
+    url: https://docs.aws.amazon.com/lambda/latest/dg/with-kinesis.html
+  - title: "Retain discarded batch records for a Kinesis Data Streams event source in Lambda"
+    url: https://docs.aws.amazon.com/lambda/latest/dg/kinesis-on-failure-destination.html
+  - title: "Lambda parameters for Amazon Kinesis Data Streams event source mappings"
+    url: https://docs.aws.amazon.com/lambda/latest/dg/services-kinesis-parameters.html
+  - title: "Configuring partial batch response with Kinesis Data Streams and Lambda"
+    url: https://docs.aws.amazon.com/lambda/latest/dg/services-kinesis-batchfailurereporting.html
+  - title: "Troubleshoot Kinesis Data Streams consumers"
+    url: https://docs.aws.amazon.com/streams/latest/dev/troubleshooting-consumers.html
+  - title: "Change the data retention period"
+    url: https://docs.aws.amazon.com/streams/latest/dev/kinesis-extended-retention.html
+  - title: "Monitor the Amazon Kinesis Data Streams service with Amazon CloudWatch"
+    url: https://docs.aws.amazon.com/streams/latest/dev/monitoring-with-cloudwatch.html
+  - title: "Streaming tables and S3 delivery for Amazon Kinesis Data Streams"
+    url: https://docs.aws.amazon.com/streams/latest/dev/data-delivery.html
+lastVerified: 2026-12-17
+---
+
+Skill 1.1.1 of the exam guide asks for the right **idempotency, ordering and delivery guarantees**.
+Step 2 covered ordering. This step covers the other two. Kinesis delivers **at least once** at
+every hop, so duplicates are normal, and because a shard is read in order, one record that can't be
+processed can stop everything behind it. The step ends with retention, which is what lets a
+consumer go back and read again.
+
+## Where duplicates come from
+
+**Producer retries.** A producer calls `PutRecord`, the network times out, and the producer can't
+tell whether the record was stored. It sends the record again. If both attempts were stored, the
+stream now holds two records with the same data and **different sequence numbers**. Kinesis has no
+deduplication on write.
+
+**Partial failures in `PutRecords`.** The request can return **HTTP 200 with some records
+rejected**. The response has a `FailedRecordCount` and one result per record, in request order: a
+sequence number and shard ID for a stored record, or an `ErrorCode` of
+`ProvisionedThroughputExceededException` or `InternalFailure` for a rejected one. The producer must
+read the results and resend **only the failed records**, with backoff. A producer that checks only
+the HTTP status loses data. One that resends the whole request creates duplicates.
+
+**Consumer restarts.** A stream consumer resumes from its last checkpoint, and everything it
+processed after that checkpoint is processed again. That happens when a worker stops unexpectedly,
+when workers are added or removed, when shards are split or merged, and when the application is
+deployed. Lambda event source mappings and queues also deliver at least once.
+
+AWS notes that producer retries usually cause fewer duplicates than consumer restarts do.
+
+## Idempotent consumers
+
+A consumer is **idempotent** when processing the same record twice leaves the same result as
+processing it once. The usual ways to get there:
+
+- **Put a unique ID in the data.** The producer generates an event ID and writes it into the
+  payload. The consumer uses it as a primary key or checks it before acting. The sequence number
+  can't do this job for producer duplicates, because the two copies have different ones.
+- **Let the destination absorb repeats.** Write with a key that is the same on every attempt, so a
+  repeat overwrites instead of adding. The Developer Guide's example names each Amazon S3 object
+  after the shard ID and the first sequence number it contains, puts a fixed number of records in
+  each object, and checkpoints only after the upload. A retry then rewrites the same object.
+- **Make the operation itself repeatable.** "Set the cart total to 250" can be applied twice.
+  "Add 50 to the cart total" can't.
+
+Managed data delivery from a stream to Amazon S3 or Iceberg tables (step 6) delivers each record
+**exactly once per shard**. That removes consumer-side duplicates for that path. Duplicates that a
+producer wrote are separate records in the stream and are still delivered.
+
+## One bad record can block a shard
+
+Order has a cost. A consumer that must process a shard's records in sequence can't move past a
+record it fails on. With Lambda, the default settings make this severe.
+
+<Figure
+  caption="A record that can't be processed, with and without the settings that contain it"
+  description="Four stages. A Lambda function receives a batch from one shard, and one malformed record makes the invocation fail. With default settings Lambda retries the same batch until the records expire, and nothing behind it in that shard is processed, so the iterator age grows. With bisect on function error turned on, Lambda splits the failed batch in two and retries each half, which narrows the failure down to the bad record while the good records succeed. When the retry limit or the maximum record age is reached, Lambda sends the details of the failed batch to the on-failure destination and continues with the next records in the shard."
+>
+  <Stepper
+    label="How Lambda handles a batch that keeps failing"
+    stages={[
+      { title: 'A batch fails.', text: 'One malformed record makes the function return an error for the whole batch.' },
+      { title: 'Lambda retries the batch.', text: 'By default it retries until the records expire. The shard is blocked, and its iterator age grows. Other shards carry on.' },
+      { title: 'Bisecting isolates the record.', text: 'With BisectBatchOnFunctionError, Lambda splits the batch in two and retries each half, so the good records get through.' },
+      { title: 'Lambda gives up on it and moves on.', text: 'At the retry limit or the maximum record age, Lambda sends the batch details to the on-failure destination and continues with the shard.' },
+    ]}
+  >
+    <Diagram width={640} height={170} label="A failing batch is retried, bisected to isolate the bad record, and finally sent to an on-failure destination">
+      <ServiceNode x={8} y={57} width={128} height={56} label="Batch fails" sublabel="One bad record" tone="red" stage="1" />
+      <Arrow from={[136, 85]} to={[160, 85]} stage="2" />
+      <ServiceNode x={160} y={57} width={128} height={56} label="Retries" sublabel="Shard is blocked" tone="amber" stage="2" />
+      <Arrow from={[288, 85]} to={[312, 85]} stage="3" />
+      <ServiceNode x={312} y={57} width={128} height={56} label="Bisect" sublabel="Halve and retry" tone="indigo" stage="3" />
+      <Arrow from={[440, 85]} to={[464, 85]} stage="4" />
+      <ServiceNode x={464} y={57} width={168} height={56} label="Set aside" sublabel="On-failure destination" tone="teal" stage="4" />
+    </Diagram>
+  </Stepper>
+</Figure>
+
+The event source mapping settings that control this:
+
+| Setting | Default | Effect |
+|---|---|---|
+| `MaximumRetryAttempts` | **-1**: retry until the record expires | 0 to 10,000 retries of a failed batch |
+| `MaximumRecordAgeInSeconds` | **-1**: no limit | Up to 604,800 (7 days). Lambda discards records older than this instead of processing them |
+| `BisectBatchOnFunctionError` | Off | Splits a failed batch in two and retries each half. Splitting doesn't use up the retry count |
+| `ReportBatchItemFailures` | Off | The function returns the sequence number of the first record that failed, and Lambda retries from that record instead of from the start of the batch |
+| On-failure destination | None | An SQS queue, SNS topic, S3 bucket or Kafka topic that receives a record of each batch Lambda gives up on |
+
+Things to know about them:
+
+- **The defaults mean a blocked shard.** With no retry limit, a record that always fails holds up
+  its shard until it expires from the stream, 24 hours later by default and longer with extended
+  retention. Set a retry limit or a maximum age on every production mapping.
+- **Without a destination, discarded records are gone.** When the retry limit or the maximum age
+  is reached, Lambda skips the batch. Configure an on-failure destination so that there is something
+  to investigate.
+- **SQS and SNS destinations receive pointers, not data.** The message holds the stream ARN, the
+  shard ID and the first and last sequence numbers of the batch. You fetch the records from the
+  stream, and you must do it **before they expire**. An **S3** destination also receives the
+  invocation record itself.
+- **Throttling is different from a function error.** If Lambda can't invoke the function at all,
+  for example because it has no concurrency, it retries until the records expire or pass the maximum
+  age. The retry limit doesn't apply.
+
+The **Kinesis Client Library** fails the other way. If your `processRecords` code throws an
+exception, the KCL absorbs it and moves on to the next batch, so the records in that batch are
+**skipped**. Catch errors in your own code, retry what can be retried, and write what can't to a
+store of your own before you checkpoint.
+
+A **queue consumer** (step 4) has neither problem. A record that fails is redelivered on its own,
+and it becomes a dead-letter record after `MaxReceiveCount` receives.
+
+<Callout type="misconception">
+Lambda doesn't drop a failed batch from a stream after a few attempts. By default it retries the
+batch until the data expires, and the shard waits behind it. If a
+scenario says "one shard stopped processing and the iterator age keeps growing", look for a record
+that always fails and a mapping with default retry settings.
+</Callout>
+
+## Retention and replay
+
+Records stay in the stream for the **retention period** whether or not anyone has read them: 24
+hours by default, up to **8,760 hours (365 days)**. Reading doesn't consume them, so a consumer can
+choose where to start:
+
+| Starting position | Starts from |
+|---|---|
+| `LATEST` | Records written from now on |
+| `TRIM_HORIZON` | The oldest record still in the stream |
+| `AT_TIMESTAMP` | The first record at or after a time you give |
+
+That makes three things possible that a queue can't do:
+
+- **Replay after a bug.** Fix the consumer, then start a second copy of it from a timestamp before
+  the bug appeared. It needs its own identity, such as a new event source mapping or a new KCL
+  application name, so that it keeps its own position.
+- **A new consumer with history.** A team that starts reading the stream today can begin at
+  `TRIM_HORIZON` and process everything still retained.
+- **Riding out an outage.** A consumer that is down for six hours resumes from its checkpoint and
+  works through the backlog.
+
+Changing retention has an asymmetry. An **increase** takes effect within minutes and also keeps
+records that were about to expire. A **decrease** makes records older than the new period
+inaccessible almost immediately, and there is no undo.
+
+To see whether a consumer is at risk, watch **iterator age**: `GetRecords.IteratorAgeMilliseconds`
+on the stream, or `IteratorAge` on a Lambda function. It is the age of the last record the consumer
+read, so zero means it has caught up. Alarm on it. AWS warns that once it passes **50% of the
+retention period** there is a risk of losing data to expiry, and that raising the retention period
+is the quick way to buy time.
+
+Retention above 24 hours costs extra, and a replay from the stream is limited to one year. For a
+permanent copy, also deliver the records to Amazon S3, which step 6 covers.
+
+<Callout type="exam">
+"Records must not be processed twice" never means a Kinesis setting. It means an **idempotent
+consumer**, usually keyed on an ID in the record. "A malformed record stops processing" means
+**a retry limit or maximum record age, bisect on error, and an on-failure destination** on the
+event source mapping. "Reprocess the last three days after fixing a bug" means **retention of at
+least three days and a new consumer starting `AT_TIMESTAMP`**. "The producer loses records under
+load" means it ignores **partial failures in `PutRecords`**.
+</Callout>
+
+## Practice scenarios
+
+<ScenarioDrill drill="kinesis-delivery" />
+
+## Key terms
+
+<KeyTerms>
+  <Term name="At-least-once delivery">Every record is delivered, and some are delivered more than once.</Term>
+  <Term name="Idempotent consumer">A consumer that gives the same result when it processes the same record more than once.</Term>
+  <Term name="Partial failure">A PutRecords response with HTTP 200 in which some records were rejected. The producer must resend those records.</Term>
+  <Term name="Poison record">A record that fails every time it is processed and, in an ordered consumer, blocks the records behind it.</Term>
+  <Term name="Bisect on function error">A Lambda setting that splits a failed batch in two and retries each half, to isolate the record that fails.</Term>
+  <Term name="On-failure destination">A queue, topic or bucket that receives a record of each batch Lambda discards.</Term>
+  <Term name="Iterator age">The age of the last record a consumer read. A growing value means the consumer is falling behind.</Term>
+  <Term name="Starting position">Where a consumer begins reading: LATEST, TRIM_HORIZON or AT_TIMESTAMP.</Term>
+</KeyTerms>

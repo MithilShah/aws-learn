@@ -103,6 +103,13 @@ describe('the build', () => {
         '/aws-sa-pro/eventbridge/eventbridge-ordering-and-deduplication/',
         '/aws-sa-pro/eventbridge/eventbridge-cross-account-and-cross-region/',
         '/aws-sa-pro/eventbridge/eventbridge-design-patterns/',
+        '/aws-sa-pro/kinesis/',
+        '/aws-sa-pro/kinesis/what-is-amazon-kinesis-data-streams/',
+        '/aws-sa-pro/kinesis/kinesis-partition-keys-and-ordering/',
+        '/aws-sa-pro/kinesis/kinesis-on-demand-vs-provisioned/',
+        '/aws-sa-pro/kinesis/kinesis-consumers-and-enhanced-fan-out/',
+        '/aws-sa-pro/kinesis/kinesis-retries-duplicates-and-replay/',
+        '/aws-sa-pro/kinesis/amazon-data-firehose-and-data-pipelines/',
       ].sort(),
     );
   });
@@ -268,9 +275,9 @@ describe('search index', () => {
       (sum, lang) => sum + lang.page_count,
       0,
     );
-    // Three journeys (SQS, SNS, EventBridge): an overview plus six steps each.
+    // Four journeys (SQS, SNS, EventBridge, Kinesis): an overview plus six steps each.
     const withBody = pages.filter((p) => p.root.querySelector('[data-pagefind-body]')).length;
-    expect(withBody).toBe(21);
+    expect(withBody).toBe(28);
     expect(indexed).toBe(withBody);
   });
 });

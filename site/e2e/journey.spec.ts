@@ -131,7 +131,7 @@ test.describe('search', () => {
     await expect(page.locator('.pagefind-ui__filter-panel')).toBeVisible();
     const hrefs = await results.evaluateAll((links) => links.map((a) => a.getAttribute('href') ?? ''));
     expect(hrefs.some((href) => href.startsWith('/aws-sa-pro/sqs/standard-vs-fifo-queues/'))).toBe(true);
-    for (const href of hrefs) expect(href).toMatch(/^\/aws-sa-pro\/(sqs|sns|eventbridge)\//);
+    for (const href of hrefs) expect(href).toMatch(/^\/aws-sa-pro\/(sqs|sns|eventbridge|kinesis)\//);
 
     await page.locator('.pagefind-ui__result-title .pagefind-ui__result-link[href="/aws-sa-pro/sqs/standard-vs-fifo-queues/"]').click();
     await expect(page).toHaveURL(at(stepUrl('standard-vs-fifo-queues')));

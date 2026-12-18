@@ -13,11 +13,18 @@ import {
   eventbridgeOrdering,
   eventbridgePatterns,
 } from './eventbridge';
+import {
+  kinesisCapacity,
+  kinesisConsumers,
+  kinesisDelivery,
+  kinesisPartitionKeys,
+  kinesisPipelines,
+} from './kinesis';
 import { kitDemo } from './kit-demo';
 import { snsDelivery, snsDesign, snsFanout, snsFifo, snsFiltering } from './sns';
 import { sqsDeadLetter, sqsDesign, sqsScaling, sqsStandardVsFifo, sqsVisibility } from './sqs';
 
-export const drills: readonly Drill[] = [kitDemo, sqsStandardVsFifo, sqsVisibility, sqsDeadLetter, sqsScaling, sqsDesign, snsFanout, snsFiltering, snsFifo, snsDelivery, snsDesign, eventbridgePatterns, eventbridgeDelivery, eventbridgeOrdering, eventbridgeCrossAccount, eventbridgeDesign];
+export const drills: readonly Drill[] = [kitDemo, sqsStandardVsFifo, sqsVisibility, sqsDeadLetter, sqsScaling, sqsDesign, snsFanout, snsFiltering, snsFifo, snsDelivery, snsDesign, eventbridgePatterns, eventbridgeDelivery, eventbridgeOrdering, eventbridgeCrossAccount, eventbridgeDesign, kinesisPartitionKeys, kinesisCapacity, kinesisConsumers, kinesisDelivery, kinesisPipelines];
 
 export function getDrill(id: string): Drill | undefined {
   return drills.find((d) => d.id === id);

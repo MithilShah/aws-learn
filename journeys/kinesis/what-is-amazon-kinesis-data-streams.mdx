@@ -1,0 +1,189 @@
+---
+title: "What Is Amazon Kinesis Data Streams? Shards Explained"
+navTitle: "What is Kinesis Data Streams?"
+description: "Amazon Kinesis Data Streams stores ordered records in shards for many consumers. Learn streams, shards, records, the Kinesis family names and the limits."
+summary: "What a stream, a shard and a record are, how a stream differs from a queue, what the Kinesis family is called today, and the quotas every design starts from."
+order: 1
+sources:
+  - title: "What is Amazon Kinesis Data Streams?"
+    url: https://docs.aws.amazon.com/streams/latest/dev/introduction.html
+  - title: "Amazon Kinesis Data Streams terminology and concepts"
+    url: https://docs.aws.amazon.com/streams/latest/dev/key-concepts.html
+  - title: "Quotas and limits"
+    url: https://docs.aws.amazon.com/streams/latest/dev/service-sizes-and-limits.html
+  - title: "Handle large records"
+    url: https://docs.aws.amazon.com/streams/latest/dev/large-records.html
+  - title: "Change the data retention period"
+    url: https://docs.aws.amazon.com/streams/latest/dev/kinesis-extended-retention.html
+  - title: "PutRecords"
+    url: https://docs.aws.amazon.com/kinesis/latest/APIReference/API_PutRecords.html
+  - title: "Amazon Kinesis Data Streams FAQs"
+    url: https://aws.amazon.com/kinesis/data-streams/faqs/
+  - title: "What is Amazon Data Firehose?"
+    url: https://docs.aws.amazon.com/firehose/latest/dev/what-is-this-service.html
+  - title: "What is Amazon Managed Service for Apache Flink?"
+    url: https://docs.aws.amazon.com/managed-flink/latest/java/what-is.html
+lastVerified: 2026-12-17
+---
+
+**Amazon Kinesis Data Streams** collects a continuous flow of records and stores them so that
+applications can read them in real time. A record is typically available to read less than a second
+after it is written. The service is serverless: there are no brokers or disks to manage.
+
+SQS, SNS and EventBridge also move messages between components, so the question is what a stream
+adds. Reading a record doesn't remove it. Records stay in the stream for a **retention period**, so
+several applications can read the same data at their own pace, a new application can start from
+older data, and a failed one can go back and read again. Records that share a **partition key** are
+stored and read **in order**.
+
+The running example is the online store again. Its website and mobile app emit a **clickstream
+event** for every page view, search and add-to-cart action, about 2,000 events per second. Three
+systems want every event: a recommendations service, a live dashboard and the data lake.
+
+## The Kinesis family and its current names
+
+"Kinesis" is a platform of four services, and two of them have been renamed. Exam options and older
+articles still use the old names.
+
+| Current name | Older name | What it does |
+|---|---|---|
+| **Amazon Kinesis Data Streams** | None | Stores streams of records for consumers to read in real time. Steps 1 to 5 |
+| **Amazon Data Firehose** | Amazon Kinesis Data Firehose | Buffers streaming data and delivers it to destinations such as Amazon S3, Amazon Redshift and OpenSearch Service. Step 6 |
+| **Amazon Managed Service for Apache Flink** | Amazon Kinesis Data Analytics | Runs Apache Flink applications that analyze streams with state and time windows. Step 6 |
+| **Amazon Kinesis Video Streams** | None | Streams video. Not covered in this journey |
+
+When this journey says "Kinesis" on its own, it means Kinesis Data Streams.
+
+## Streams, shards and records
+
+A **data stream** is a set of **shards**. A shard is a sequence of records, and also the unit of
+capacity: each shard accepts a fixed rate of writes and serves a fixed rate of reads, and the
+capacity of the stream is the sum of its shards.
+
+A **record** has three parts:
+
+- A **partition key**, a string of up to 256 characters that the producer chooses. Kinesis hashes it
+  to pick the shard, so records with the same key always land in the same shard.
+- A **data blob**, the payload. Kinesis doesn't inspect or change it.
+- A **sequence number**, which Kinesis assigns when it stores the record. It gives the record's
+  position in its shard.
+
+A producer writes with `PutRecord`, or with `PutRecords` for up to 500 records in one request:
+
+```json
+{
+  "StreamARN": "arn:aws:kinesis:us-east-1:111122223333:stream/clickstream",
+  "PartitionKey": "customer-1017",
+  "Data": "eyJldmVudCI6ICJhZGRfdG9fY2FydCIsICJza3UiOiAiQi0yMDQ4In0="
+}
+```
+
+<Figure
+  caption="Two producers write to one stream, and three consumers each read every record"
+  description="The store's website and mobile app both write clickstream records to a stream named clickstream that has three shards. Three consumers read the stream independently. A recommendations service built with the Kinesis Client Library reads each customer's records in order. A Lambda function updates a live dashboard. Amazon Data Firehose delivers the records to Amazon S3, where Amazon Athena queries them. Each consumer receives every record."
+>
+  <Diagram width={640} height={220} label="Website and mobile app writing to the clickstream stream, read by a recommendations service, a Lambda function and Amazon Data Firehose">
+    <ServiceNode x={8} y={22} width={124} height={56} label="Website" sublabel="PutRecords" tone="orange" />
+    <ServiceNode x={8} y={142} width={124} height={56} label="Mobile app" sublabel="PutRecords" tone="orange" />
+    <Arrow from={[132, 50]} to={[176, 96]} />
+    <Arrow from={[132, 170]} to={[176, 124]} />
+    <ServiceNode x={176} y={82} width={168} height={56} label="clickstream" sublabel="Stream of 3 shards" tone="pink" />
+    <Arrow from={[344, 100]} to={[400, 36]} />
+    <Arrow from={[344, 110]} to={[400, 110]} />
+    <Arrow from={[344, 120]} to={[400, 184]} />
+    <ServiceNode x={400} y={8} width={232} height={56} label="Recommendations" sublabel="KCL app, in order per customer" tone="teal" />
+    <ServiceNode x={400} y={82} width={232} height={56} label="Lambda function" sublabel="Live dashboard" tone="orange" />
+    <ServiceNode x={400} y={156} width={232} height={56} label="Amazon Data Firehose" sublabel="To S3 for Athena" tone="violet" />
+  </Diagram>
+</Figure>
+
+## How a stream differs from a queue
+
+| | SQS queue | Kinesis data stream |
+|---|---|---|
+| After a consumer processes a message | The consumer deletes it | The record **stays** until its retention period ends |
+| Who reads it | One consumer per message | **Every consumer application** reads every record |
+| Order | FIFO queues, per message group | Per shard, so per **partition key** |
+| Reading old data again | Not possible once deleted | Any consumer can start from an earlier position |
+| Capacity | Nearly unlimited for standard queues | The sum of the shards, which the service or you scale |
+| A message that keeps failing | Moves to a dead-letter queue, if one is configured | **Blocks the records behind it** in its shard, unless the consumer is configured to skip it |
+
+The last row is the price of ordering, and step 5 covers it. Kinesis now also offers **queues on a
+stream**, which hand each record to one consumer instance with acknowledgments and no ordering, for
+work that doesn't need order. Step 4 covers them.
+
+## Producers and consumers
+
+**Producers** write records. The usual choices are the AWS SDK, the **Kinesis Producer Library
+(KPL)**, which batches many small records into fewer, larger ones, and the Kinesis Agent, which
+watches files on a server and sends new data as it appears. AWS services such as Amazon DynamoDB,
+Amazon Aurora, Amazon CloudWatch and AWS IoT Core can also write to a stream.
+
+**Consumers** read records. There are three ways to consume a stream:
+
+- A **stream consumer** reads shards directly and in order: an application built with the **Kinesis
+  Client Library (KCL)**, an AWS Lambda function, a Managed Service for Apache Flink application or
+  a Firehose stream. This suits stateful processing, where one record depends on the ones before it.
+- A **queue consumer** receives records through a queue, one at a time and in no particular order.
+  This suits stateless processing, where each record stands alone.
+- **Managed data delivery** writes the records to Apache Iceberg tables or to Amazon S3 with no
+  consumer to run.
+
+## Durability and retention
+
+Kinesis replicates data synchronously across **three Availability Zones**. Records stay readable
+for **24 hours** by default, and you can raise the retention period to as much as **8,760 hours
+(365 days)**. Retention above 24 hours costs extra.
+
+Retention is what makes replay possible, and it is also a safety margin. If a consumer is down for
+six hours, the records wait. If it is down for longer than the retention period, the oldest records
+expire unread.
+
+## Limits every design starts from
+
+| Limit | Value |
+|---|---|
+| Writes per shard | **1 MB per second** or **1,000 records per second**, whichever is reached first |
+| Reads per shard | **2 MB per second**, shared by all consumers that poll with `GetRecords`, at up to 5 calls per second |
+| Reads with enhanced fan-out | **2 MB per second per shard for each registered consumer** |
+| Registered consumers per stream | **20**, or 50 with On-demand Advantage |
+| Record size | **1 MiB** by default. A stream's maximum can be raised to **10 MiB** |
+| Partition key | Up to 256 characters |
+| `PutRecords` request | Up to **500 records** and 10 MiB in total |
+| Retention | **24 hours** by default, up to **365 days** |
+| On-demand stream throughput | Starts at 4 MB per second of writes. Scales to **10 GB per second** in US East (N. Virginia), US West (Oregon) and Europe (Ireland), and to 200 MB per second elsewhere unless you ask for more |
+| On-demand streams per account | 50 by default. AWS Support can raise it |
+| Shards per account, provisioned mode | 20,000 in those three Regions, 1,000 or 6,000 elsewhere (adjustable) |
+
+Two of these need a comment. The **10 MiB record size** is for occasional large records, which AWS
+says to keep under 2% of traffic. A large record uses burst capacity, and the shard's sustained
+limit stays at 1 MB per second. For a steady flow of large payloads, store them in Amazon S3 and put
+a reference in the stream. And the write limit has **two** parts. A stream of 100-byte records
+reaches 1,000 records per second long before it reaches 1 MB per second.
+
+<Callout type="note">
+AWS pages disagree on one number. The quotas page and the `PutRecord` API page give a shard's write
+limit as 10 MiB per second in places. The terminology page, the `PutRecords` API page and the
+large-records page say **1 MB per second**, and the large-records page states that this limit is
+unchanged by 10 MiB records. This journey uses 1 MB per second.
+</Callout>
+
+<Callout type="exam">
+Choose Kinesis Data Streams when a scenario combines **high-volume continuous data** with any of
+these: **several applications reading the same data**, **ordering per key**, or **replaying past
+data**. Clickstreams, logs, IoT telemetry and change data capture are the usual examples. If each
+message is a task for one worker, with no ordering or replay, SQS is simpler. If the only goal is to
+land the data in S3, Redshift or OpenSearch, Firehose alone is enough.
+</Callout>
+
+## Key terms
+
+<KeyTerms>
+  <Term name="Data stream">A set of shards that stores records for a retention period and lets consumers read them.</Term>
+  <Term name="Shard">A sequence of records and the unit of capacity: 1 MB or 1,000 records per second of writes, and 2 MB per second of reads.</Term>
+  <Term name="Record">A partition key, a data blob and a sequence number.</Term>
+  <Term name="Partition key">The string a producer sets on a record. Kinesis hashes it to choose the shard.</Term>
+  <Term name="Sequence number">The identifier Kinesis assigns to a record when it is stored, which gives its position in the shard.</Term>
+  <Term name="Retention period">How long records stay readable: 24 hours by default, up to 365 days.</Term>
+  <Term name="Amazon Data Firehose">The delivery service formerly called Kinesis Data Firehose.</Term>
+</KeyTerms>
