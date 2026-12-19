@@ -144,8 +144,9 @@ enough for the history you might need.
 <Callout type="exam">
 "Events must not be lost when a target is unavailable" means a **retry policy long enough for the
 outage plus a dead-letter queue** on the target or subscriber, and an alarm on the queue. "Reprocess
-last week's events after fixing a bug" means **archive and replay** on a Classic bus, or a
-**point-in-time subscriber** on a Custom Event Bus. A FIFO queue as a Classic rule's dead-letter
+last week's events after fixing a bug" means **archive and replay** on a Classic bus. On a Custom
+Event Bus, it means **a new subscriber with a `POINT_IN_TIME` starting position** inside the
+retention window, and an end point after the last affected event. A FIFO queue as a Classic rule's dead-letter
 queue is always wrong.
 </Callout>
 
